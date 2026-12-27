@@ -3385,7 +3385,36 @@ const CONFIG = {
       }
       setCaptions(ccOn);
     }
+    /* Some hosts ignore byte ranges, so the browser cannot jump ahead in the
+       film. Then the whole file (about 2 MB) is fetched once and played from
+       memory. wanted = the time to jump to when it arrives, null = carry on. */
+    var whole = false, wanted = null;
+    function canReach(t) { var k = video.seekable; return k.length > 0 && k.end(k.length - 1) >= t; }
+    function loadWhole(at) {
+      wanted = at;
+      if (at !== null) { video.pause(); playLabel.textContent = 'Loading'; player.classList.add('is-ended'); }
+      if (whole) return;
+      whole = true;
+      fetch(video.src).then(function (res) {
+        if (!res.ok) throw new Error('film ' + res.status);
+        return res.blob();
+      }).then(function (blob) {
+        var run = wanted !== null || !video.paused;
+        pendingSeek = wanted !== null ? wanted : video.currentTime;
+        wanted = null;
+        player.classList.remove('is-ended');
+        video.src = URL.createObjectURL(blob);
+        if (run) quietPlay();
+      }).catch(function () {
+        whole = false;
+        if (wanted === null) return;
+        wanted = null;
+        playLabel.textContent = 'Play';            /* the film still plays from the start */
+      });
+    }
     function seek(at) {
+      if (video.readyState >= 1 && !canReach(at || 0)) { loadWhole(at); return; }
+      wanted = null;
       player.classList.remove('is-ended');
       if (video.readyState >= 1) video.currentTime = at || 0;
       else pendingSeek = at || 0;
@@ -3409,16 +3438,21 @@ const CONFIG = {
       pendingSeek = at || 0;
       var p = video.play();
       if (p && p.catch) p.catch(function (err) {
-        if (err && err.name === 'AbortError') return;
+        if ((err && err.name === 'AbortError') || wanted !== null) return;
         player.classList.add('is-ended');          /* re-show the play button */
         playLabel.textContent = 'Play';
       });
     }
 
     video.addEventListener('loadedmetadata', function () {
-      if (mode === 'film' && pendingSeek) video.currentTime = pendingSeek;
+      if (mode !== 'film') return;
+      var at = pendingSeek;
       pendingSeek = 0;
+      if (!canReach(video.duration - 1)) { if (at || !lowData()) loadWhole(at || null); }
+      else if (at) video.currentTime = at;
     });
+    /* A browser that refuses to stream from such a host gets the whole file too */
+    video.addEventListener('error', function () { if (mode === 'film' && !whole) loadWhole(pendingSeek); });
     video.addEventListener('playing', function () { player.classList.add('is-live'); });
     video.addEventListener('ended', function () {
       if (mode !== 'film') return;
@@ -3436,6 +3470,7 @@ const CONFIG = {
     ccBtn.addEventListener('click', function () { setCaptions(!ccOn); });
 
     playBtn.addEventListener('click', function () {
+      if (wanted !== null) return;                 /* already loading the chapter */
       if (mode === 'film') { seek(video.ended ? 0 : video.currentTime); return; }
       startFilm(0);
       video.focus({ preventScroll: true });
