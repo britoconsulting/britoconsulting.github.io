@@ -7,11 +7,12 @@ Management) and data archiving practice.
 - **Stack:** one `index.html`. No build step, no npm, no framework.
 - **External dependencies:** Google Fonts (Archivo, Inter, JetBrains Mono — one
   request) and Chart.js **4.5.0** from cdnjs. Nothing else.
-- **Page weight:** 317 KB excluding fonts, 497 KB transferred in total across
-  6 requests. Time to interactive on a throttled 4G profile is 0.62 s.
+- **Page weight:** about 62 KB (gzip) excluding fonts on first load. The
+  headshot, Chart.js, film poster and ambient loop load as the visitor scrolls,
+  for about 422 KB in total. The narrated film loads only when played.
 - **Accessibility:** every text/background pairing is measured programmatically
-  at the brightest point of the compositing stack; the worst pairing on the page
-  is 5.78:1 for normal text and 4.54:1 for large. WCAG AA throughout.
+  against its rendered background, and all of it meets WCAG AA. The footer
+  wordmark is decorative and exempt.
   `prefers-reduced-motion` disables every transform and scroll effect.
 - No analytics, no cookies, no third-party trackers.
 
@@ -46,9 +47,17 @@ Everything is in `index.html`:
 | `<head>` | Title, meta description, Open Graph / Twitter cards, canonical, inline SVG favicon, fonts |
 | `<style>` → `:root` | Every colour, type size, spacing step, radius, shadow and transition. No hardcoded colours exist below this block. |
 | `<style>` → rest | Base, components, breakpoints at 640 / 768 / 1024 / 1280, `prefers-reduced-motion` |
-| `<body>` | 14 sections, each wrapped in `<!-- ==== SECTION: NAME — START/END ==== -->` markers |
+| `<body>` | 14 sections, each wrapped in `<!-- ==== SECTION: NAME — START/END ==== -->` markers, holding a static copy of the `CONFIG` text |
 | `<script>` → `CONFIG` | All page content as plain data — edit content here, not in the markup |
 | `<script>` → below `CONFIG` | Rendering, calculator, nav, FAQ, form, motion |
+
+## Static copy
+
+The section containers in `<body>` hold a copy of the rendered `CONFIG` text, so
+crawlers and visitors without JavaScript get the whole page. The script replaces
+it on load, so visitors with JavaScript always see `CONFIG`. After editing
+`CONFIG`, refresh the copy between the `<!--b-->` and `<!--/b-->` markers with
+the maintainer's local `bake.py`, which is not part of this repository.
 
 ## Contact form
 

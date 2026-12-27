@@ -44,6 +44,16 @@
   Editing notes are kept outside this repository.
 -->
 
+<script>
+/* Notes whether the hero reached the screen before the main script ran, so it is not hidden again */
+(function f() {
+  requestAnimationFrame(function () {
+    var c = document.documentElement.classList;
+    if (c.contains('motion-on')) return;
+    if (document.getElementById('heroTitle')) c.add('is-painted'); else f();
+  });
+})();
+</script>
 <style>
 /* ================================================================
    BRITO CONSULTING · ROUND 3 SYSTEM
@@ -52,6 +62,11 @@
    Every rule below this block reads tokens only; no literal color,
    size, leading, tracking or duration appears outside :root.
    ================================================================ */
+/* Fallbacks scaled to the web fonts' measured widths, so text keeps its
+   line breaks when the web fonts arrive. */
+@font-face{font-family:'Archivo Fallback';src:local('Arial Bold'),local('Arial-BoldMT');size-adjust:117%}
+@font-face{font-family:'Inter Fallback';src:local('Arial'),local('ArialMT');size-adjust:106.2%}
+@font-face{font-family:'Mono Fallback';src:local('Consolas');size-adjust:109.1%}
 :root{
   /* ---------- Color: brand (source of truth) ---------- */
   --c-navy:#0A1020;          /* base */
@@ -68,6 +83,7 @@
   --c-surface-indigo:#161B3D;
   --c-hairline:rgba(163,176,194,0.15);
   --c-hairline-strong:rgba(163,176,194,0.30);
+  --c-field-line:rgba(163,176,194,0.60);             /* form fields: 3:1 against field and panel */
   --c-gold-line:rgba(251,191,36,0.34);
   --c-gold-soft:rgba(251,191,36,0.10);
   --c-gold-softer:rgba(251,191,36,0.05);
@@ -88,7 +104,7 @@
   --c-sheen:rgba(255,255,255,0.38);
   --c-track:rgba(163,176,194,0.22);
   --c-grid:rgba(148,163,184,0.10);
-  --c-ghost:rgba(59,130,246,0.07);
+  --c-ghost:rgba(59,130,246,0.26);
   --c-danger:#F87171;
   --c-danger-soft:rgba(248,113,113,0.13);
   --mask-full:rgb(0,0,0);
@@ -123,9 +139,9 @@
   --scrim-band:linear-gradient(180deg,rgba(10,16,32,0.90),rgba(10,16,32,0.90));
 
   /* ---------- Type: three families, fixed roles ---------- */
-  --f-display:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif;
-  --f-body:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
-  --f-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --f-display:'Archivo','Archivo Fallback',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-body:'Inter','Inter Fallback',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --f-mono:'JetBrains Mono','Mono Fallback',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --wd-wide:118;
   --wd-norm:100;
 
@@ -140,7 +156,8 @@
   --fs-d3:clamp(2rem,1.30rem + 2.30vw,3.25rem);       /* 32 to 52  display-l */
   --fs-figure:clamp(2.75rem,1.60rem + 3.60vw,4.75rem);/* 44 to 76  figure */
   --fs-d1:clamp(2.5rem,1.30rem + 4.00vw,4.75rem);     /* 40 to 76  display-xl */
-  --fs-wordmark:clamp(1.9rem,8.2vw,6.5rem);           /* exception: footer wordmark */
+  --fs-giant:clamp(5.5rem,2.5rem + 13vw,12.5rem);     /* 88 to 200 featured metric, set once */
+  --fs-wordmark:clamp(1.4rem,7.4vw,6.5rem);           /* exception: footer wordmark */
 
   --lh-tight:0.96;  --lh-display:1.08; --lh-figure:0.9; --lh-figure-s:1;
   --lh-title:1.2;   --lh-title-s:1.4;  --lh-lead:1.5;   --lh-body:1.65;
@@ -155,7 +172,7 @@
   --gutter:20px;            /* 20 | 32 (640) | 48 (1024) | 64 (1280) */
   --col-gap:16px;           /* 16 | 24 (640) | 32 (1024) */
   --maxw:1320px;            /* content box, gutters excluded */
-  --section-y:var(--s-8);   /* 72 | 112 (1024) */
+  --section-y:56px;         /* 56 | 72 (640) | 112 (1024) */
   --pad-card:var(--s-5);    /* 24 | 32 (1024) */
   --mark:var(--s-7);        /* marker column for timelines and step lists */
   --nav-h:64px;
@@ -178,7 +195,6 @@
   --t-med:300ms;
   --t-slow:560ms;
   --t-reveal:900ms;
-  --t-count:1600ms;
   --t-run:3200ms;     /* hero record run, once per view or per replay */
   --t-beam:2400ms;    /* contact form light pass, once */
   --t-ambient:9s;     /* retained for the token contract; nothing loops */
@@ -198,7 +214,7 @@ body{
   font-family:var(--f-body);font-size:var(--fs-base);line-height:var(--lh-body);font-weight:400;
   -webkit-font-smoothing:antialiased;overflow-x:hidden;
 }
-img,svg{max-width:100%}
+img,svg,canvas{max-width:100%}
 h1,h2,h3,h4{margin:0;font-weight:600}
 p,figure,dl,dd{margin:0}
 ul,ol{margin:0;padding:0;list-style:none}
@@ -228,26 +244,28 @@ button{font:inherit;color:inherit}
   font-size:var(--fs-d3);line-height:var(--lh-display);letter-spacing:var(--tr-head);
 }
 /* 3 figure */
-.stat__val,.case__met b,.fedfig b{
+.stat__val,.lead__met,.fedfig b,.verdict__w{
   font-family:var(--f-display);font-variation-settings:"wdth" var(--wd-norm),"wght" 600;font-weight:400;
   font-size:var(--fs-figure);line-height:var(--lh-figure);letter-spacing:var(--tr-figure);
   font-variant-numeric:tabular-nums;color:var(--c-gold);
 }
 /* 4 figure-s */
-.stat__word,.case__met b.is-word,.tile__val{
+.stat__word,.led__met,.tile__val{
   font-family:var(--f-display);font-variation-settings:"wdth" var(--wd-norm),"wght" 600;font-weight:400;
   font-size:var(--fs-tile);line-height:var(--lh-figure-s);letter-spacing:var(--tr-figure-s);
   font-variant-numeric:tabular-nums;
 }
 /* units ride the figure at half size: a derived step, never set alone */
 .stat__u,.met__u{font-size:0.5em;line-height:1;letter-spacing:0;color:var(--c-gold)}
+/* Phones: copy clears the plus sign of its own disclosure */
+@media (max-width:767px){.mech__claim,.svc__title,.phase__title{padding-right:var(--s-7)}}
 /* 5 title */
-.mech__claim,.svc__title,.phase__title,.portrait__cap b,.success h3{
+.mech__claim,.svc__title,.phase__title,.portrait__cap b,.success h3,.lead__lbl,.check__h{
   font-family:var(--f-display);font-variation-settings:"wdth" var(--wd-wide),"wght" 600;font-weight:400;
   font-size:var(--fs-d4);line-height:var(--lh-title);letter-spacing:var(--tr-title);
 }
 /* 6 title-s */
-.faq__q,.journey__cta p{
+.faq__q,.journey__cta p,.led__lbl,.verdict__t{
   font-family:var(--f-body);font-size:var(--fs-md);font-weight:500;
   line-height:var(--lh-title-s);letter-spacing:var(--tr-title-s);
 }
@@ -261,23 +279,23 @@ select,input[type=text],input[type=email],textarea{
   font-family:var(--f-body);font-size:var(--fs-base);font-weight:400;line-height:var(--lh-body);letter-spacing:0;
 }
 /* 9 body (400, 500 or 600 by role) */
-.spec__v,.platform-note,.mech__body,.svc__body,.svc__outcome,.calc__note,.phase__body,.phase__deliv,.case__lbl,.case__sit,
+.platform-note,.mech__body,.svc__body,.svc__outcome,.calc__note,.phase__body,.phase__deliv,.case__sit,.case__detail,.check__p,.hold,.matrix__col li,
 .caps li,.creds__list li,.next b,.next span,.success p,.form__msg,.shead__tail,.transcript__body p,
 .footer__col a,.footer__col li,.tier__txt b,.ctrl__top label,.chapter__label,.industries__list li{
   font-family:var(--f-body);font-size:var(--fs-sm);font-weight:400;line-height:var(--lh-body);letter-spacing:0;
 }
 /* 10 caption */
-.tile__n,.case__detail,.form__legal,.stats-note,.tier__txt span,.plate__foot span,.fedfig span,.federal__note,.dock__txt span{
+.tile__n,.check__note,.footer__bottom p,.footer__meta,.form__legal,.stats-note,.tier__txt span,.plate__foot span,.fedfig span,.federal__note,.dock__txt span{
   font-family:var(--f-body);font-size:var(--fs-xs);font-weight:400;line-height:var(--lh-caption);letter-spacing:0;
 }
 /* 11 control */
-.btn,.nav__links a,.link-gold,.skip,.player__play,.player__ctl,.plate__replay,.hero__watch,.transcript summary,.dock__txt b{
+.btn,.nav__links a,.link-gold,.skip,.player__play,.player__ctl,.plate__replay,.hero__watch,.transcript summary,.fold--text>summary,.dock__txt b{
   font-family:var(--f-body);font-size:var(--fs-sm);font-weight:500;line-height:var(--lh-control);letter-spacing:0;
 }
 /* 12 label (mono) */
-.spec__k,.stat__label,.ctrl__val,.ctrl__scale,.lbl,.chart-head p,.chart-legend,.mech__tag,
-.case__ind,.phase__num,.svc__num,.shead__num,.chapter__n,.chapter__t,.rail a,.actline,.ptrack,.tile__k,
-.matrix__col li,.footer__meta,.footer__bottom p,.plate__k,.industries__k,.player__dur,.portrait__cap span,.transcript__body b{
+.stat__label,.ctrl__val,.ctrl__scale,.lbl,.chart-head p,.chart-legend,.mech__tag,
+.case__ind,.phase__num,.shead__num,.chapter__n,.chapter__t,.zones,.rail a,.actline,.tile__k,
+.plate__k,.industries__k,.player__dur,.portrait__cap span,.transcript__body b{
   font-family:var(--f-mono);font-size:var(--fs-xs);font-weight:400;line-height:var(--lh-ui);letter-spacing:var(--tr-mono);
 }
 /* 13 kicker (mono, uppercase) */
@@ -286,7 +304,7 @@ select,input[type=text],input[type=email],textarea{
   letter-spacing:var(--tr-kicker);text-transform:uppercase;
 }
 /* weights inside a step, by role */
-.svc__num,.shead__num,.phase__num,.chapter__n,.ctrl__val,.mech__tag,.case__ind{font-weight:500}
+.shead__num,.phase__num,.chapter__n,.ctrl__val,.mech__tag,.case__ind{font-weight:500}
 .next b,.creds__list b{font-weight:600}
 .tier__txt b,.chapter__label{font-weight:500}
 
@@ -360,7 +378,7 @@ select,input[type=text],input[type=email],textarea{
 .shead__lead{display:flex;align-items:center;gap:var(--s-3)}
 .shead__num{color:var(--c-gold);font-variant-numeric:tabular-nums}
 .shead__eyebrow{color:var(--c-blue-text)}
-.shead__h{max-width:20ch;text-wrap:balance}
+.shead__h{max-width:27ch;text-wrap:balance}
 .shead__tail{color:var(--c-muted);max-width:52ch}
 /* The logo's three tiers, echoed at every header: the shared element */
 .strata-mark{
@@ -370,6 +388,34 @@ select,input[type=text],input[type=email],textarea{
     linear-gradient(var(--c-blue),var(--c-blue)) 0 6px/14px 2px no-repeat,
     linear-gradient(var(--c-gold),var(--c-gold)) 0 11px/8px 2px no-repeat;
 }
+
+/* ================================================================
+   DISCLOSURES: one plus sign everywhere. .fold is supporting copy that
+   is always open from 768 up and folds away on phones, where the whole
+   block is the tap target.
+   ================================================================ */
+summary{list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+.plus{
+  position:relative;display:block;width:32px;height:32px;flex:none;border-radius:50%;
+  border:var(--bd-thin) solid var(--c-hairline-strong);transition:border-color var(--t-fast) var(--ease);
+}
+.plus::before,.plus::after{
+  content:"";position:absolute;left:50%;top:50%;width:12px;height:1.5px;margin:-0.75px 0 0 -6px;background:var(--c-gold);
+  transition:transform var(--t-med) var(--ease-out);
+}
+.plus::after{transform:rotate(90deg)}
+details[open]>summary .plus::after{transform:none}
+summary:hover .plus{border-color:var(--c-gold)}
+.fold>summary{position:absolute;inset:0;z-index:1}
+.fold[open]>summary{inset:0 0 auto auto;width:48px;height:80px}
+.fold>summary .plus{position:absolute;right:0;top:var(--fold-y,var(--s-5))}
+.fold--text>summary,.fold--text[open]>summary{
+  position:relative;inset:auto;width:auto;height:auto;display:flex;align-items:center;justify-content:space-between;
+  min-height:56px;color:var(--c-text);border-block:var(--bd-thin) solid var(--c-hairline);
+}
+.fold--text>summary .plus{position:relative;top:auto}
+.fold--text[open]>summary{margin-bottom:var(--s-5)}
 
 /* ================================================================
    BUTTONS AND LINKS
@@ -402,7 +448,7 @@ select,input[type=text],input[type=email],textarea{
   .btn--nav:hover{background-color:var(--c-gold-soft)}
 }
 .link-gold{
-  display:inline;color:var(--c-gold);padding-bottom:var(--s-1);
+  display:inline;color:var(--c-gold);padding-block:var(--s-1);
   -webkit-box-decoration-break:clone;box-decoration-break:clone;
   background:linear-gradient(var(--c-gold-line),var(--c-gold-line)) 0 100%/100% var(--bd-thin) no-repeat;
 }
@@ -590,16 +636,6 @@ button[disabled]{opacity:0.55;cursor:not-allowed;transform:none!important;box-sh
 }
 .plate__foot span{color:var(--c-muted)}
 
-/* Spec: credibility above the fold, restating CONFIG only */
-.spec{display:grid;border-top:var(--bd-thin) solid var(--c-hairline-strong)}
-.spec__row{
-  display:grid;grid-template-columns:minmax(0,7.5rem) minmax(0,1fr);gap:var(--s-4);
-  padding-block:var(--s-3);border-bottom:var(--bd-thin) solid var(--c-hairline);
-}
-.spec__k{display:flex;align-items:center;gap:var(--s-2);color:var(--c-blue-text)}
-.spec__k::before{content:"";width:6px;height:var(--bd-thick);background:var(--c-gold);flex:none}
-.spec__v{color:var(--c-text)}
-
 /* ================================================================
    CREDIBILITY BAR
    ================================================================ */
@@ -618,10 +654,10 @@ button[disabled]{opacity:0.55;cursor:not-allowed;transform:none!important;box-sh
   background:var(--c-gold);transform-origin:left center;
 }
 .stat__val{display:block;white-space:nowrap}
-.stat__n,.met__n{display:inline-block;font-variant-numeric:tabular-nums}
 .stat__u--pre,.met__u--pre{vertical-align:0.62em;margin-right:0.04em}
 .stat__u--suf,.met__u--suf{margin-left:0.06em}
 .stat__label{display:block;margin-top:var(--s-3);color:var(--c-muted);max-width:24ch}
+.stat__word{color:var(--c-gold)}
 .stat:nth-child(5) .stat__label{margin-top:0}
 .stats-note{color:var(--c-muted);padding-block:var(--s-4) var(--s-5);border-top:var(--bd-thin) solid var(--c-hairline)}
 
@@ -643,27 +679,29 @@ button[disabled]{opacity:0.55;cursor:not-allowed;transform:none!important;box-sh
 .journey__intro .shead__h{margin-top:var(--s-4)}
 .journey__stage{grid-area:stage;display:flex;justify-content:center}
 .player{
-  position:relative;width:min(100%,calc(min(78svh,720px) * 0.8));aspect-ratio:4/5;
+  position:relative;width:min(100%,calc(min(78svh,720px) * 0.8));
   overflow:hidden;isolation:isolate;background-color:var(--c-surface-sunk);
   border:var(--bd-thin) solid var(--c-blue-line);border-radius:var(--r-lg);
   box-shadow:var(--shadow-lift);
 }
+.player__screen{position:relative;aspect-ratio:4/5}
 .player__video,.player__poster,.player__poster img{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
 .player__poster{z-index:1;transition:opacity var(--t-med) var(--ease)}
 .player.is-live .player__poster{opacity:0;pointer-events:none}
-.player__play{
-  position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);
-  display:inline-flex;align-items:center;gap:var(--s-3);min-height:48px;padding:var(--s-3) var(--s-5);
-  color:var(--c-text);background-color:var(--c-nav-bg);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-  border:var(--bd-thin) solid var(--c-gold-line);border-radius:var(--r-pill);cursor:pointer;
-  transition:border-color var(--t-fast) var(--ease),transform var(--t-med) var(--ease-out);
+.player__bar{
+  display:flex;align-items:center;gap:var(--s-2);min-height:64px;padding:var(--s-2);
+  border-top:var(--bd-thin) solid var(--c-hairline-strong);
 }
-.player__play:hover{border-color:var(--c-gold)}
-.player__play:active{transform:translate(-50%,-50%) scale(0.97)}
-.player__dur{color:var(--c-muted);font-variant-numeric:tabular-nums}
+.player__play{
+  display:inline-flex;align-items:center;gap:var(--s-3);min-height:48px;padding:var(--s-3) var(--s-4);margin-right:auto;
+  color:var(--c-gold-ink);background:var(--c-gold);border:0;border-radius:var(--r-sm);cursor:pointer;
+  transition:transform var(--t-fast) var(--ease);
+}
+.player__play .play-glyph{fill:currentColor}
+.player__play:active{transform:scale(0.98)}
+.player__dur{font-variant-numeric:tabular-nums}
 .player.is-film .player__play{display:none}
 .player.is-film.is-ended .player__play{display:inline-flex}
-.player__bar{position:absolute;z-index:3;top:var(--s-3);right:var(--s-3);display:flex;gap:var(--s-2)}
 .player__ctl{
   min-height:44px;min-width:44px;padding:var(--s-2) var(--s-3);color:var(--c-text);background-color:var(--c-nav-bg);cursor:pointer;
   border:var(--bd-thin) solid var(--c-hairline-strong);border-radius:var(--r-sm);
@@ -673,6 +711,31 @@ button[disabled]{opacity:0.55;cursor:not-allowed;transform:none!important;box-sh
 .player__ctl[aria-pressed="true"]{border-color:var(--c-gold);color:var(--c-gold)}
 .player__ctl[hidden]{display:none}
 .player__noscript{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%)}
+
+/* ---------- Record check ---------- */
+.check{display:grid;gap:var(--s-6);margin-top:var(--s-7);padding:var(--pad-card);background-color:var(--c-surface-sunk)}
+.check__h{max-width:20ch;text-wrap:balance}
+.check__p{margin-top:var(--s-4);color:var(--c-muted);max-width:52ch}
+.hold{display:inline-flex;align-items:center;gap:var(--s-3);min-height:48px;margin-top:var(--s-4);cursor:pointer;position:relative}
+.hold input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.hold__sw{position:relative;width:48px;height:28px;flex:none;border-radius:var(--r-pill);background:var(--c-track);transition:background-color var(--t-fast) var(--ease)}
+.hold__sw::after{content:"";position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:var(--c-text);transition:transform var(--t-med) var(--ease-out),background-color var(--t-fast) var(--ease)}
+.hold input:checked+.hold__sw{background:var(--c-gold)}
+.hold input:checked+.hold__sw::after{transform:translateX(20px);background:var(--c-gold-ink)}
+.hold input:focus-visible+.hold__sw{box-shadow:var(--focus-ring)}
+.verdict{display:grid;gap:var(--s-3);min-height:10.5rem;align-content:start;margin-bottom:var(--s-5)}
+.verdict__w{color:var(--c-text)}
+.check[data-state="eligible"] .verdict__w{color:var(--c-gold)}
+.check[data-state="held"] .verdict__w{color:var(--c-danger)}
+.verdict__t{max-width:44ch}
+/* zones share the slider's travel: inset by half a thumb on each side */
+.zones{display:grid;gap:2px;margin:var(--s-3) 10px 0;color:var(--c-muted)}
+.zones span{padding-top:var(--s-2);border-top:var(--s-2) solid var(--c-track);overflow:hidden;transition:border-color var(--t-med) var(--ease),color var(--t-med) var(--ease)}
+.check[data-state="live"] .zones span:nth-child(1){border-color:var(--c-blue);color:var(--c-text)}
+.check[data-state="retained"] .zones span:nth-child(2){border-color:var(--c-blue-text);color:var(--c-text)}
+.check[data-state="eligible"] .zones span:nth-child(3){border-color:var(--c-gold);color:var(--c-text)}
+.check[data-state="held"] .zones span:nth-child(3){border-color:var(--c-danger);color:var(--c-text)}
+.check__note{margin-top:var(--s-3);color:var(--c-muted)}
 
 /* Chapters: a chip row on phones, a ruled index with a spine from 1024 */
 .chapters-wrap{position:relative;grid-area:rail;min-width:0}
@@ -727,10 +790,10 @@ button[disabled]{opacity:0.55;cursor:not-allowed;transform:none!important;box-sh
 .transcript__body b{display:block;margin-bottom:var(--s-1);font-weight:500;color:var(--c-blue-text)}
 
 /* ================================================================
-   01 COST OF DOING NOTHING: open editorial rows, text on the content edge
+   03 COST OF DOING NOTHING: open editorial rows, text on the content edge
    ================================================================ */
 .mechs{display:grid;grid-template-columns:minmax(0,1fr);column-gap:var(--s-7)}
-.mech{position:relative;padding-block:var(--s-6);border-top:var(--bd-thin) solid var(--c-hairline)}
+.mech{position:relative;padding-block:var(--s-5);border-top:var(--bd-thin) solid var(--c-hairline)}
 .mech::before{
   content:"";position:absolute;left:0;top:calc(var(--bd-thin) * -1);width:var(--s-7);height:var(--bd-thick);
   background:var(--c-gold);transform:scaleX(0);transform-origin:left center;transition:transform var(--t-med) var(--ease-out);
@@ -742,29 +805,16 @@ button[disabled]{opacity:0.55;cursor:not-allowed;transform:none!important;box-sh
 .mech__body{margin-top:var(--s-3);color:var(--c-muted);max-width:52ch}
 
 /* ================================================================
-   02 SERVICES: panels
+   04 SERVICES: open rows. Service, scope, outcome
    ================================================================ */
-.svcs{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--col-gap)}
-.svc{padding:var(--pad-card)}
-.svc__icon{
-  display:grid;place-items:center;width:44px;height:44px;margin-bottom:var(--s-5);
-  border:var(--bd-thin) solid var(--c-blue-line);border-radius:var(--r-md);
-  background:var(--c-blue-softer);color:var(--c-blue-text);
-}
-.svc__icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.svc__icon .ac{stroke:var(--c-gold)}
-.svc__icon path{stroke-dasharray:1;stroke-dashoffset:0}
-.svc__num{position:absolute;top:var(--pad-card);right:var(--pad-card);height:44px;display:flex;align-items:center;color:var(--c-muted);font-variant-numeric:tabular-nums}
-.svc__title{max-width:18ch}
-.svc__body{margin-top:var(--s-3);color:var(--c-muted);max-width:56ch}
-.svc__outcome{
-  margin-top:var(--s-5);padding:var(--s-3) var(--s-4) var(--s-3) var(--s-4);color:var(--c-text);
-  border-left:var(--bd-thick) solid var(--c-gold);background:var(--c-gold-softer);border-radius:0 var(--r-sm) var(--r-sm) 0;
-}
+.svc{position:relative;padding-block:var(--s-5);border-top:var(--bd-thin) solid var(--c-hairline-strong)}
+.svc:last-child{border-bottom:var(--bd-thin) solid var(--c-hairline-strong)}
+.svc__body{color:var(--c-muted);max-width:60ch}
+.svc__outcome{margin-top:var(--s-3);color:var(--c-text);max-width:44ch}
 .svc__outcome span{color:var(--c-gold)}
 
 /* ================================================================
-   03 CALCULATOR
+   05 CALCULATOR
    ================================================================ */
 .calc{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--col-gap);align-items:start}
 .calc__panel{padding:var(--pad-card)}
@@ -791,10 +841,10 @@ input[type=range]:focus-visible::-moz-range-thumb{box-shadow:var(--focus-ring)}
 .ctrl__scale{display:flex;justify-content:space-between;color:var(--c-muted);font-variant-numeric:tabular-nums}
 select,input[type=text],input[type=email],textarea{
   width:100%;min-height:48px;background:var(--c-surface-sunk);color:var(--c-text);
-  border:var(--bd-thin) solid var(--c-hairline-strong);border-radius:var(--r-sm);padding:var(--s-3) var(--s-4);
+  border:var(--bd-thin) solid var(--c-field-line);border-radius:var(--r-sm);padding:var(--s-3) var(--s-4);
   transition:border-color var(--t-fast) var(--ease);
 }
-select:hover,input:hover,textarea:hover{border-color:var(--c-muted)}
+select:hover,input:hover,textarea:hover{border-color:var(--c-text)}
 select:focus-visible,input:focus-visible,textarea:focus-visible{box-shadow:var(--focus-ring);border-color:var(--c-gold)}
 textarea{resize:vertical;min-height:120px}
 .platform-note{color:var(--c-muted);margin-top:var(--s-3);border-left:var(--bd-thick) solid var(--c-blue-line);padding-left:var(--s-4)}
@@ -822,7 +872,7 @@ textarea{resize:vertical;min-height:120px}
 .calc__foot{margin-top:var(--s-4)}
 
 /* ================================================================
-   04 APPROACH: a timeline. Vertical spine on phones, a rail from 1024.
+   06 APPROACH: a timeline. Vertical spine on phones, a rail from 1024.
    The amber fill tracks reading position (--ap); nodes light once read.
    ================================================================ */
 .phases{position:relative;display:grid;padding-left:var(--mark)}
@@ -831,7 +881,7 @@ textarea{resize:vertical;min-height:120px}
 }
 .phases::before{background:var(--c-hairline-strong)}
 .phases::after{background:var(--c-gold);transform-origin:top center;transform:scaleY(var(--ap,1))}
-.phase{position:relative;padding-bottom:var(--s-7)}
+.phase{position:relative;padding-bottom:var(--s-6);--fold-y:0px}
 .phase::before{
   content:"";position:absolute;left:calc(var(--mark) * -1);top:var(--s-1);width:14px;height:14px;border-radius:50%;z-index:1;
   background:var(--c-navy-elev);border:var(--bd-thick) solid var(--c-hairline-strong);
@@ -843,38 +893,37 @@ textarea{resize:vertical;min-height:120px}
 html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 .phase__title{margin-top:var(--s-2)}
 .phase__body{margin-top:var(--s-3);color:var(--c-muted);max-width:52ch}
-.phase__deliv{margin-top:var(--s-4);padding-top:var(--s-4);border-top:var(--bd-thin) solid var(--c-hairline);color:var(--c-text);max-width:52ch}
+.phase__deliv{margin-top:var(--s-3);color:var(--c-text);max-width:52ch}
 .phase__deliv b{color:var(--c-gold);font-weight:600}
-.ptrack{
-  position:sticky;top:calc(var(--nav-h) + var(--s-2));z-index:5;display:flex;align-items:center;gap:var(--s-4);
-  margin:0 0 var(--s-6);padding:var(--s-3) var(--s-5);color:var(--c-muted);
-  background:var(--c-nav-bg);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
-  border:var(--bd-thin) solid var(--c-hairline-strong);border-radius:var(--r-pill);
-}
-.ptrack b{font-weight:500;color:var(--c-gold)}
-.ptrack__bar{flex:1;height:var(--bd-thick);background:var(--c-track);overflow:hidden;border-radius:var(--r-pill)}
-.ptrack__bar i{display:block;height:100%;background:var(--c-gold);transform-origin:left center;transform:scaleX(var(--ap,0))}
 
 /* ================================================================
-   05 CASE RESULTS: case files. Metric first, then what it means.
+   01 CASE RESULTS: one featured case, then a ledger that opens.
    ================================================================ */
-.cases{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--col-gap)}
-.case{display:grid;grid-template-rows:auto;row-gap:var(--s-4);padding:var(--pad-card);align-content:start}
 .case__ind{color:var(--c-blue-text)}
-.case__met{display:block}
-.case__met b{display:block;white-space:nowrap}
-.case__met b.is-word{white-space:normal;overflow-wrap:anywhere;padding-block:0.12em}
-.meter{display:block;height:var(--bd-thick);margin-top:var(--s-4);max-width:12rem;background:var(--c-track);border-radius:var(--r-pill);overflow:hidden}
-.meter i{display:block;height:100%;background:var(--c-gold);transform-origin:left center;transform:scaleX(var(--v))}
-.case__lbl{color:var(--c-text);max-width:40ch}
-.case__sit{color:var(--c-muted);padding-top:var(--s-4);border-top:var(--bd-thin) solid var(--c-hairline)}
-.case__detail{color:var(--c-muted)}
-.stat__val,.case__met b{transform-origin:left 80%}
-.is-settled{animation:settle 480ms var(--ease-out) 1}
-@keyframes settle{0%{scale:1}35%{scale:1.04}100%{scale:1}}
+.case__sit{color:var(--c-text)}
+.case__detail{color:var(--c-muted);margin-top:var(--s-3)}
+.lead{display:grid;gap:var(--s-5);padding:var(--pad-card)}
+.lead__met{margin-top:var(--s-4);font-size:var(--fs-giant);white-space:nowrap}
+.lead__lbl{margin-top:var(--s-4);max-width:22ch}
+.met__u--pre{font-size:0.7em}
+/* 20 strata; the share the project removed is left as an outline */
+.strata{display:grid;gap:3px;align-content:stretch;min-height:140px}
+.strata i{display:block;min-height:4px;background:var(--c-blue);border-radius:1px}
+.strata i.is-out{background:none;box-shadow:inset 0 0 0 var(--bd-thin) var(--c-gold)}
+.ledger{margin-top:var(--s-5)}
+.led{border-bottom:var(--bd-thin) solid var(--c-hairline-strong)}
+.led>summary{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"met plus" "lbl lbl" "ind ind";
+  gap:var(--s-2) var(--s-4);align-items:center;padding-block:var(--s-5);
+}
+.led__met{grid-area:met;color:var(--c-gold);transition:transform var(--t-med) var(--ease-out);transform-origin:left center}
+.led__lbl{grid-area:lbl;color:var(--c-text);text-wrap:pretty}
+.led .case__ind{grid-area:ind}
+.led .plus{grid-area:plus}
+.led__more{padding-bottom:var(--s-6);max-width:var(--measure)}
 
 /* ================================================================
-   06 FEDERAL
+   07 FEDERAL
    ================================================================ */
 .federal{background-color:var(--c-surface-indigo)}
 .federal__grid{display:grid;gap:var(--s-7)}
@@ -890,25 +939,22 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 .federal__note{color:var(--c-muted);margin-top:var(--s-5)}
 
 /* ================================================================
-   07 ABOUT
+   08 ABOUT
    ================================================================ */
 .about__grid{display:grid;gap:var(--s-7)}
 .about__lead{color:var(--c-text);max-width:var(--measure)}
 .about__lead+.about__lead{margin-top:var(--s-5)}
 .about__body p:not(.about__lead){color:var(--c-muted);max-width:var(--measure)}
 .about__body p:not(.about__lead)+p{margin-top:var(--s-5)}
-.about__rule{height:var(--bd-thin);border:0;margin:var(--s-7) 0;background:var(--rule-spectrum);max-width:var(--measure);transform-origin:left center}
-.about__side{display:grid;gap:var(--s-6);align-content:start}
-.portrait{display:grid;gap:var(--s-5);max-width:20rem;padding:0 var(--s-3) var(--s-3) 0}
+.about__rule{height:var(--bd-thin);border:0;margin:var(--s-5) 0;background:var(--rule-spectrum);max-width:var(--measure);transform-origin:left center}
+.portrait{display:grid;grid-template-columns:7rem minmax(0,1fr);align-items:center;gap:var(--s-5)}
 /* Natural-color photograph. No filter, overlay or blend in any state. */
 .portrait__frame{
   position:relative;aspect-ratio:4/5;display:grid;place-items:center;overflow:hidden;
-  background-color:var(--c-navy-elev);background-size:cover;background-position:center;
-  border:var(--bd-thin) solid var(--c-hairline-strong);border-radius:var(--r-sm);
-  box-shadow:var(--s-3) var(--s-3) 0 calc(var(--bd-thin) * -1) var(--c-navy),var(--s-3) var(--s-3) 0 0 var(--c-gold-line);
+  background-color:var(--c-navy-elev);
+  border:var(--bd-thin) solid var(--c-gold-line);border-radius:var(--r-sm);
 }
-.portrait__frame.has-photo{border-color:var(--c-navy)}
-.portrait__frame.has-photo .portrait__mark{display:none}
+.portrait__frame img{display:block;width:100%;height:100%;object-fit:cover}
 .portrait__mark{width:46%;height:auto;color:var(--c-muted);opacity:0.42}
 .portrait__cap span{display:block;margin-top:var(--s-2);color:var(--c-blue-text)}
 .creds{padding:var(--pad-card)}
@@ -916,7 +962,8 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 .creds__list{display:grid}
 .creds__list li{display:flex;gap:var(--s-3);align-items:flex-start;padding-block:var(--s-3);border-top:var(--bd-thin) solid var(--c-hairline);color:var(--c-text)}
 .creds__list li::before{content:"";flex:none;width:6px;height:var(--bd-thick);margin-top:0.8em;background:var(--c-gold)}
-.matrix{display:grid;gap:var(--s-6);margin-top:var(--s-8);border-top:var(--bd-thin) solid var(--c-hairline-strong);padding-top:var(--s-7)}
+.matrix-wrap{margin-top:var(--s-6)}
+.matrix{display:grid;gap:var(--s-6)}
 .matrix__col h3{display:flex;align-items:center;gap:var(--s-2);color:var(--c-blue-text);margin-bottom:var(--s-3)}
 .matrix__col h3::before{content:"";width:var(--s-4);height:var(--bd-thick);background:var(--c-gold);flex:none}
 .matrix__col ul{display:grid;gap:var(--s-1)}
@@ -924,7 +971,7 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 .matrix__col li::before{content:"";flex:none;width:6px;height:var(--bd-thin);margin-top:0.8em;background:var(--c-gold-line)}
 
 /* ================================================================
-   08 FAQ
+   09 FAQ
    ================================================================ */
 .faq{border-top:var(--bd-thin) solid var(--c-hairline-strong);max-width:880px}
 .faq__item{border-bottom:var(--bd-thin) solid var(--c-hairline)}
@@ -951,13 +998,13 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 .faq__a p{padding:0 var(--s-8) var(--s-6) 0;color:var(--c-muted);max-width:66ch}
 
 /* ================================================================
-   09 CONTACT
+   10 CONTACT
    ================================================================ */
 .contact__grid{display:grid;gap:var(--s-7)}
 .contact__aside>p{color:var(--c-muted);max-width:52ch}
 .contact__aside>p+p{margin-top:var(--s-4)}
 .contact__aside>p.contact__link{margin-top:var(--s-3)}
-.next__h{color:var(--c-blue-text);margin-top:var(--s-7)}
+.next__h{color:var(--c-blue-text);margin-top:var(--s-6)}
 .next{margin:var(--s-4) 0 var(--s-6);display:grid;counter-reset:nx}
 .next li{position:relative;padding:var(--s-1) 0 var(--s-5) var(--mark);counter-increment:nx}
 .next li::before{
@@ -1006,13 +1053,14 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 .footer__mark{
   font-family:var(--f-display);font-variation-settings:"wdth" var(--wd-wide),"wght" 700;font-weight:400;
   font-size:var(--fs-wordmark);line-height:0.9;letter-spacing:-0.04em;color:var(--c-ghost);
-  padding-block:var(--s-8) var(--s-6);white-space:nowrap;user-select:none;
+  padding-block:var(--s-7) var(--s-5);white-space:nowrap;user-select:none;
 }
-.footer__body{padding-block:var(--s-7) var(--s-8);border-top:var(--bd-thin) solid var(--c-hairline-strong)}
-.footer__grid{display:grid;gap:var(--s-7)}
+.footer__body{padding-block:var(--s-6) var(--s-7);border-top:var(--bd-thin) solid var(--c-hairline-strong)}
+.footer__grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-6) var(--col-gap)}
+.footer__col:first-child,.footer__col:last-child{grid-column:1/-1}
 .footer__col h3{color:var(--c-blue-text);margin-bottom:var(--s-3)}
 .footer__col ul{display:grid;gap:var(--s-1)}
-.footer__col a{display:inline-block;padding-block:var(--s-1);color:var(--c-muted);transition:color var(--t-fast) var(--ease)}
+.footer__col a{display:inline-block;padding-block:var(--s-2);color:var(--c-muted);transition:color var(--t-fast) var(--ease)}
 .footer__col a:hover{color:var(--c-gold)}
 .footer__col .brand{padding:0}
 .footer__meta{color:var(--c-muted);margin-top:var(--s-4)}
@@ -1072,10 +1120,9 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
    BREAKPOINTS: 640 / 768 / 1024 / 1280
    ================================================================ */
 @media (min-width:640px){
-  :root{--gutter:32px;--col-gap:24px}
+  :root{--gutter:32px;--col-gap:24px;--section-y:var(--s-8)}
   .brand__name{display:inline}
   .hero__actions{flex-direction:row;flex-wrap:wrap}
-  .spec{grid-template-columns:1fr 1fr;column-gap:var(--s-6)}
   .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
   .stat:nth-child(odd){--sx:var(--s-5);border-left:var(--bd-thin) solid var(--c-hairline)}
   .stat:nth-child(3n+1){--sx:0px;border-left:0}
@@ -1095,19 +1142,27 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
   .form__row--2{grid-template-columns:1fr 1fr;align-items:end}
   .form__row--2>div{display:flex;flex-direction:column;justify-content:flex-end}
   .matrix{grid-template-columns:1fr 1fr}
-  .footer__grid{grid-template-columns:1fr 1fr}
   .footer__bottom{grid-template-columns:auto 1fr;gap:var(--s-6)}
 }
 @media (min-width:768px){
+  .fold>summary,.fold[open]>summary{display:none}
+  .mech{padding-block:var(--s-6)}
+  .phase__deliv{margin-top:var(--s-4);padding-top:var(--s-4);border-top:var(--bd-thin) solid var(--c-hairline)}
+  .portrait{grid-template-columns:minmax(0,1fr);max-width:20rem}
+  .matrix-wrap{margin-top:var(--s-8);border-top:var(--bd-thin) solid var(--c-hairline-strong);padding-top:var(--s-7)}
+  .about__rule{margin:var(--s-7) 0}
+  .lead{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);column-gap:var(--s-7)}
+  .strata{grid-column:2;grid-row:1;gap:5px}
+  .lead .fold{grid-column:1/-1}
+  .lead__more{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);column-gap:var(--s-7);padding-top:var(--s-5);border-top:var(--bd-thin) solid var(--c-hairline)}
+  .lead__more .case__detail{margin-top:0}
+  .led>summary{grid-template-columns:minmax(0,13rem) minmax(0,1.4fr) minmax(0,1fr) auto;grid-template-areas:"met lbl ind plus";column-gap:var(--s-6)}
+  .led__more{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:var(--s-6);max-width:none;padding-left:calc(13rem + var(--s-6))}
+  .led__more .case__detail{margin-top:0}
   .mechs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .mech:nth-child(2n)::after{
     content:"";position:absolute;left:calc(var(--s-7) / -2);top:var(--s-6);bottom:var(--s-6);width:var(--bd-thin);background:var(--c-hairline);
   }
-  .svcs{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .cases{grid-template-columns:repeat(2,minmax(0,1fr))}
-  /* Subgrid: every metric, label and situation in a row of case files
-     sits on the same baseline, whatever wraps above it. */
-  .case{grid-row:span 5;grid-template-rows:subgrid;row-gap:var(--s-4)}
   .federal__grid{grid-template-columns:1fr 1fr;gap:var(--s-8)}
   .chart-shell{height:320px}
 }
@@ -1118,13 +1173,19 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
   .menu{display:none!important}
   .dock{display:none}
   .hero__spot{display:block}
-  .hero{padding-block:var(--s-8)}
+  /* The first screen holds the claim, the plate and the figures under it */
+  .hero{padding-block:var(--s-7);min-height:min(calc(100svh - var(--nav-h) - 11rem),860px)}
+  .check{grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--col-gap);margin-top:var(--s-8);padding:var(--s-7)}
+  .check__in{grid-column:1/6}
+  .check__out{grid-column:7/13}
+  .svc{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--col-gap);padding-block:var(--s-6)}
+  .svc__title{grid-column:1/5;grid-row:1}
+  .svc .fold{grid-column:5/10;grid-row:1}
+  .svc__outcome{grid-column:10/13;grid-row:1;margin-top:0}
   .hero__grid{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--col-gap);row-gap:var(--s-8);align-items:center}
   .hero__content{grid-column:1/8;grid-row:1}
   .plate-stage{grid-column:8/13;grid-row:1;perspective:1200px}
   .tier{grid-template-columns:24px minmax(0,8.5rem) minmax(0,1fr)}
-  .spec{grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:var(--col-gap);border-top:0}
-  .spec__row{grid-template-columns:1fr;gap:var(--s-2);align-content:start;padding-block:var(--s-4) 0;border-top:var(--bd-thin) solid var(--c-hairline-strong);border-bottom:0}
   .stats{grid-template-columns:repeat(5,minmax(0,1fr))}
   .stat,.stat:nth-child(odd),.stat:nth-child(5){--sx:var(--s-5);border-left:var(--bd-thin) solid var(--c-hairline);border-top:0}
   .stat:first-child{--sx:0px;border-left:0}
@@ -1166,34 +1227,38 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
     content:"";position:absolute;left:calc(var(--s-7) / -2);top:var(--s-6);bottom:var(--s-6);width:var(--bd-thin);background:var(--c-hairline);display:block;
   }
   .calc{grid-template-columns:repeat(12,minmax(0,1fr))}
-  .calc__panel{grid-column:1/6}
-  .calc__out{grid-column:6/13}
+  .calc{grid-template-rows:auto 1fr}
+  .calc__panel{grid-column:1/6;grid-row:1}
+  .calc__out{grid-column:6/13;grid-row:1/3}
+  .calc__tail{grid-column:1/6;grid-row:2}
   .chart-shell{height:340px}
+  .faq-wrap{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--col-gap)}
+  .faq-wrap .shead{grid-column:1/6;grid-template-columns:minmax(0,1fr);align-self:start;margin-bottom:0;position:sticky;top:calc(var(--nav-h) + var(--s-6))}
+  .faq-wrap .shead>*{grid-column:1}
+  .faq-wrap .faq{grid-column:7/13;max-width:none}
   .phases{grid-template-columns:repeat(4,minmax(0,1fr));column-gap:var(--col-gap);padding:var(--s-7) 0 0}
   .phases::before,.phases::after{left:0;right:0;top:6px;bottom:auto;width:auto;height:var(--bd-thick)}
   .phases::after{transform-origin:left center;transform:scaleX(var(--ap,1))}
   .phase{padding-bottom:0}
   .phase::before{left:0;top:calc(var(--s-7) * -1)}
-  .ptrack{display:none}
   .about__grid{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--col-gap)}
-  .about__body{grid-column:1/8}
-  .about__side{grid-column:9/13}
-  .portrait{max-width:none}
+  .about__grid{grid-template-rows:auto 1fr;row-gap:var(--s-6)}
+  .about__body{grid-column:1/8;grid-row:1/3}
+  .portrait{grid-column:9/13;grid-row:1;max-width:none}
+  .creds{grid-column:9/13;grid-row:2;align-self:start}
   .matrix{grid-template-columns:repeat(3,minmax(0,1fr))}
   .contact__grid{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--col-gap)}
-  .contact__aside{grid-column:1/6}
-  .contact__form{grid-column:7/13}
+  .contact__aside{grid-column:1/6;grid-row:1}
+  .contact__form{grid-column:7/13;grid-row:1}
   .footer__grid{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--col-gap)}
   .footer__col:first-child{grid-column:1/6}
   .footer__col:nth-child(2){grid-column:6/8}
   .footer__col:nth-child(3){grid-column:8/10}
-  .footer__col:nth-child(4){grid-column:10/13}
+  .footer__col:last-child{grid-column:10/13}
 }
 @media (min-width:1280px){
   :root{--gutter:64px}
   .nav__links{gap:var(--s-6)}
-  .rail{display:block}
-  .cases{grid-template-columns:repeat(3,minmax(0,1fr))}
   .matrix{grid-template-columns:repeat(5,minmax(0,1fr))}
   .chart-shell{height:360px}
 }
@@ -1249,8 +1314,9 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 .motion-on .hero__sub{animation-delay:560ms}
 .motion-on .hero__actions{animation-delay:680ms}
 .motion-on .hero__watch{animation-delay:780ms}
-.motion-on .spec__row{animation:heroIn var(--t-slow) var(--ease-out) backwards;animation-delay:calc(900ms + var(--ci,0) * var(--stagger))}
 .motion-on .plate{animation:plateIn var(--t-reveal) var(--ease-out) 500ms backwards}
+/* Already painted before the script ran (slow phones): leave it in place */
+.is-painted .hero__title .wi,.is-painted .hero__eyebrow,.is-painted .hero__sub,.is-painted .hero__actions,.is-painted .hero__watch,.is-painted .plate{animation:none;transform:none;clip-path:none}
 @keyframes heroIn{from{opacity:0;transform:translateY(var(--rise-child))}}
 @keyframes wipeIn{to{clip-path:inset(-2px 0 -2px 0)}}
 @keyframes plateIn{from{opacity:0;transform:translateY(24px)}}
@@ -1293,16 +1359,16 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 /* pointer depth on desktop: the plate leans toward the cursor (eased in JS) */
 .plate{transform:rotateX(var(--prx,0deg)) rotateY(var(--pry,0deg))}
 
-/* Stats: tick draws, figure counts, unit lands after the number */
+/* Stats: the tick draws */
 .motion-on .stat::before{transform:scaleX(0);transition:transform var(--t-reveal) var(--ease-out) var(--t-med)}
 .motion-on .stat.is-in::before{transform:none}
-.motion-on .stat .stat__u--suf,.motion-on .case .met__u--suf{opacity:0;transform:translateX(-4px);transition:opacity var(--t-med) var(--ease),transform var(--t-med) var(--ease-out)}
-.motion-on .stat .stat__u--suf.is-on,.motion-on .case .met__u--suf.is-on{opacity:1;transform:none}
-.motion-on .case .meter i{transform:scaleX(0);transition:transform var(--t-count) var(--ease-out) var(--t-fast)}
-.motion-on .case.is-in .meter i{transform:scaleX(var(--v))}
-/* Services: icon strokes draw once */
-.motion-on .svc .svc__icon path,.motion-on .svc .svc__icon rect{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset var(--t-reveal) var(--ease-out) 260ms}
-.motion-on .svc.is-in .svc__icon path,.motion-on .svc.is-in .svc__icon rect{stroke-dashoffset:0}
+/* Featured case: the removed strata leave, top to bottom */
+.motion-on .strata i.is-out{position:relative}
+.motion-on .strata i.is-out::before{
+  content:"";position:absolute;inset:0;background:var(--c-blue);border-radius:inherit;transform-origin:right center;
+  transition:transform var(--t-reveal) var(--ease-out) calc(600ms + var(--ci,0) * var(--seq-step));
+}
+.motion-on .lead.is-in .strata i.is-out::before{transform:scaleX(0)}
 /* Approach rail: --ap drives the fill; before the script measures, show none */
 .motion-on .phases::after{transform:scaleY(var(--ap,0))}
 @media (min-width:1024px){.motion-on .phases::after{transform:scaleX(var(--ap,0))}}
@@ -1345,12 +1411,46 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 .tile__val.tick-b{animation:tickB var(--t-med) var(--ease-out)}
 @keyframes tickA{from{opacity:0.55;transform:translateY(6px)}}
 @keyframes tickB{from{opacity:0.55;transform:translateY(6px)}}
-/* Footer wordmark wipes in once */
-.motion-on .footer__mark.reveal{opacity:1;transform:none;clip-path:inset(0 100% 0 0);transition:clip-path calc(var(--t-reveal) * 1.6) var(--ease-out)}
-.motion-on .footer__mark.reveal.is-in{clip-path:inset(-10% 0 -10% 0)}
 /* Mobile menu: links arrive in sequence */
 .menu:not([hidden])>a{animation:heroIn var(--t-slow) var(--ease-out) backwards;animation-delay:calc(var(--mi,0) * 40ms)}
 @media (max-width:639px){:root{--rise:14px;--rise-child:8px}}
+
+/* ================================================================
+   PHONES AND SMALL TABLETS: shorter page, results beside the thumb
+   ================================================================ */
+@media (max-width:767px){
+  :root{--section-y:var(--s-7)}
+  .hero{padding-block:var(--s-6)}
+  .hero__grid{row-gap:var(--s-6)}
+  .shead{margin-bottom:var(--s-5)}
+  .stat{padding-block:var(--s-5) var(--s-4)}
+  .industries__list{display:flex;flex-wrap:wrap;gap:var(--s-1) var(--s-4)}
+  .caps li{padding-block:var(--s-3)}
+  .federal__grid{gap:var(--s-6)}
+  .about__grid{gap:var(--s-5)}
+  .about__lead,.federal__lead{font-size:var(--fs-base)}
+  .journey__cta{display:none}          /* the consultation dock is on screen here */
+  .journey__foot{margin-top:var(--s-5);padding-top:var(--s-3)}
+  .check{margin-top:var(--s-6)}
+  .verdict{min-height:9.5rem;margin-bottom:var(--s-4)}
+  .contact__grid{gap:var(--s-6)}
+  /* The readout sits above the sliders, and stays in view on tall screens (below) */
+  .calc{display:flex;flex-direction:column;align-items:stretch}
+  .calc__out{display:contents}
+  .tiles{
+    order:-1;grid-template-columns:1fr 1fr;
+    background:var(--c-overlay-bg);
+  }
+  .tile{display:block;padding:var(--s-3) var(--s-4)}
+  .tile__k{font-family:var(--f-body);letter-spacing:0}
+  .tile:nth-child(2){border-top:0}
+  .tile:nth-child(2n){border-left:var(--bd-thin) solid var(--c-hairline)}
+  .tile__val{display:block;text-align:left;font-size:var(--fs-d4);margin-top:var(--s-1)}
+  .tile__n,.ctrl__scale{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .chart-panel{margin-top:0}
+  .chart-shell{height:220px}
+  .ctrl+.ctrl{margin-top:var(--s-4)}
+}
 
 /* ================================================================
    REDUCED MOTION: static, complete, readable. Nothing pinned.
@@ -1360,7 +1460,7 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
   *,*::before,*::after{animation:none!important;transition-duration:1ms!important;transition-delay:0ms!important}
   .reveal,.stg{opacity:1!important;transform:none!important}
   .wi{transform:none!important}
-  .hero__eyebrow,.shead__eyebrow,.strata-mark,.footer__mark{clip-path:none!important}
+  .hero__eyebrow,.shead__eyebrow,.strata-mark{clip-path:none!important}
   .shead::before,.shead::after,.section::after,.footer::after,.about__rule{transform:none!important}
   .hero::before,.hero__spot{translate:none!important;opacity:1!important}
   .tier__bar{transform:none!important;scale:none!important}
@@ -1368,22 +1468,40 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
   .plate__rec{display:none!important}
   .plate__replay{display:none!important}
   .phases::after{transform:none!important}
-  .ptrack{display:none!important}
   .btn--gold::after{display:none}
-  .is-settled{scale:none!important}
-  .stat__u--suf,.met__u--suf{opacity:1!important;transform:none!important}
-  .meter i{transform:scaleX(var(--v))!important}
+  .strata i.is-out::before{display:none!important}
   .next li::after,.next li::before{transform:none!important;opacity:1!important}
   .chapters li::before{transform:none!important}
   .chapter::after{display:none!important}
   .faq__a p{opacity:1!important;transform:none!important}
   .form::before{display:none!important}
   .success svg circle,.success svg path{stroke-dashoffset:0!important}
-  .svc__icon path,.svc__icon rect{stroke-dashoffset:0!important}
   .panel--lift:hover,.btn:hover,.btn:active{transform:none!important}
   .actline{transform:none!important}
   .dock{transition:none!important}
   @view-transition{navigation:none}
+}
+@media (max-width:767px) and (min-height:600px){
+  .tiles{position:sticky;top:calc(var(--nav-h) + var(--s-2));z-index:5}
+}
+/* Very short screens (landscape phones, 400% zoom): no fixed bar over the content */
+@media (max-height:420px){
+  .dock{display:none}
+}
+@media (min-width:768px){
+  .hero__title .bind{white-space:nowrap}
+}
+@media (min-width:1536px){.rail{display:block}}
+/* The booking button stays on the first screen of short laptops and phones */
+@media (min-width:1024px) and (max-height:860px){
+  .hero{--fs-d1:clamp(2.75rem,4vw,3.5rem);padding-block:var(--s-5)}
+}
+@media (max-width:767px) and (max-height:780px){
+  .hero{--fs-d1:2rem;padding-top:var(--s-5)}
+  .hero__sub{font-size:1rem}
+}
+@media (min-width:768px) and (max-width:1023.98px){
+  .portrait{grid-template-columns:10rem minmax(0,1fr);max-width:none}
 }
 </style>
 
@@ -1413,10 +1531,10 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
     </a>
 
     <nav class="nav__links" aria-label="Primary">
+      <a href="#results">Results</a>
       <a href="#services">Services</a>
       <a href="#calculator">Calculator</a>
       <a href="#approach">Approach</a>
-      <a href="#results">Results</a>
       <a href="#about">About</a>
       <a href="#contact">Contact</a>
       <span class="nav__ind" aria-hidden="true"></span>
@@ -1434,10 +1552,10 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 </header>
 <nav class="rail" id="chapterRail" aria-label="Section index"><ol id="railMount"></ol></nav>
 <nav class="menu" id="mobileMenu" aria-label="Mobile" hidden>
-  <a href="#services" style="--mi:0">Services</a>
-  <a href="#calculator" style="--mi:1">Calculator</a>
-  <a href="#approach" style="--mi:2">Approach</a>
-  <a href="#results" style="--mi:3">Results</a>
+  <a href="#results" style="--mi:0">Results</a>
+  <a href="#services" style="--mi:1">Services</a>
+  <a href="#calculator" style="--mi:2">Calculator</a>
+  <a href="#approach" style="--mi:3">Approach</a>
   <a href="#about" style="--mi:4">About</a>
   <a href="#contact" style="--mi:5">Contact</a>
   <a class="btn btn--gold" href="#contact" style="--mi:6">Schedule a 30-minute consultation</a>
@@ -1454,8 +1572,8 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
     <div class="hero__grid">
       <div class="hero__content">
         <p class="hero__eyebrow">SAP Information Lifecycle Management &middot; Data Archiving</p>
-        <h1 class="hero__title" id="heroTitle">Your SAP database is a cost liability. <em>I make it a managed asset.</em></h1>
-        <p class="hero__sub" id="heroSub"></p>
+        <h1 class="hero__title" id="heroTitle">Your SAP database is a cost liability. <em>I make it <span class="bind">a managed</span> asset.</em></h1>
+        <p class="hero__sub" id="heroSub"><!--b-->17+ years in one discipline: SAP ILM (Information Lifecycle Management), data archiving, and DVM (Data Volume Management). HANA footprints reduced, hardware spend deferred, and audits passed across Fortune 500 commercial and federal defense landscapes.<!--/b--></p>
         <div class="hero__actions">
           <a class="btn btn--gold" href="#contact">Schedule a consultation <span class="btn__arrow" aria-hidden="true">&rarr;</span></a>
           <a class="btn btn--ghost" href="#calculator">Estimate your savings</a>
@@ -1489,9 +1607,6 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
           <figcaption class="plate__foot"><span>Live footprint shrinks</span><span>Audit trail stays</span></figcaption>
         </figure>
       </div>
-      <!-- Spec list: credibility above the fold. Values come from CONFIG.heroSpec,
-           which restates facts already asserted elsewhere. No new claims. -->
-      <dl class="spec" id="heroSpecMount"></dl>
     </div>
   </div>
 </section>
@@ -1500,8 +1615,8 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 <!-- ==== SECTION: CREDIBILITY BAR — START ==== -->
 <section class="statbar" aria-label="Engagement outcomes at a glance">
   <div class="wrap">
-    <ul class="stats" id="statsMount"></ul>
-    <p class="stats-note">Figures reflect delivered engagement outcomes.</p>
+    <ul class="stats" id="statsMount"><!--b--><li class="stat reveal"><span class="stat__val">17<span class="stat__u stat__u--suf">+</span></span> <span class="stat__label">Years in SAP ILM &amp; archiving</span></li><li class="stat reveal"><span class="stat__val">100<span class="stat__u stat__u--suf">%</span></span> <span class="stat__label">Audit pass rate</span></li><li class="stat reveal"><span class="stat__val"><span class="stat__u stat__u--pre">$</span>1<span class="stat__u stat__u--suf">M+</span></span> <span class="stat__label">Hardware spend deferred</span></li><li class="stat reveal"><span class="stat__val">2.5<span class="stat__u stat__u--suf"> TB</span></span> <span class="stat__label">Archived on a single federal program</span></li><li class="stat reveal"><span class="stat__val"><span class="stat__word">Active</span></span> <span class="stat__label">U.S. Government security clearance</span></li><!--/b--></ul>
+    <p class="stats-note">Figures reflect delivered engagement outcomes. Independent practice, remote nationwide.</p>
   </div>
 </section>
 <!-- ==== SECTION: CREDIBILITY BAR — END ==== -->
@@ -1510,15 +1625,30 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 <section class="industries" aria-label="Industries served">
   <div class="wrap industries__row">
     <p class="industries__k" aria-hidden="true">Industries served</p>
-    <ul class="industries__list" id="industriesMount"></ul>
+    <ul class="industries__list" id="industriesMount"><!--b--><li>Defense &amp; Public Sector</li><li>Retail</li><li>Automotive</li><li>Pharmaceutical &amp; Life Sciences</li><li>Energy &amp; Utilities</li><li>Manufacturing</li><!--/b--></ul>
   </div>
 </section>
 <!-- ==== SECTION: INDUSTRIES STRIP — END ==== -->
 
+<!-- ==== SECTION: CASE RESULTS — START ==== -->
+<section class="section field field--warm seam" id="results" aria-labelledby="resH">
+  <div class="wrap">
+    <div class="shead reveal">
+      <div class="shead__lead">
+        <span class="strata-mark" aria-hidden="true"></span>
+        <span class="shead__num" aria-hidden="true">01</span>
+        <span class="shead__eyebrow">Case results</span>
+      </div>
+      <h2 class="shead__h" id="resH">Delivered outcomes, anonymized.</h2>
+      <p class="shead__tail">Clients are not named. Descriptors indicate scale and regulatory context only.</p>
+    </div>
+    <div class="cases" id="casesMount"><!--b--><article class="lead panel lit reveal"><div class="lead__fig"><h3 class="case__ind">Fortune 50 home improvement retailer</h3><p class="lead__met"><span class="met__u met__u--pre">~</span>25<span class="met__u met__u--suf">%</span></p><p class="lead__lbl">HANA memory footprint reduction, deferring $1M+ in hardware upgrades</p></div><div class="strata" aria-hidden="true"><i class="is-out" style="--ci:0"></i><i class="is-out" style="--ci:1"></i><i class="is-out" style="--ci:2"></i><i class="is-out" style="--ci:3"></i><i class="is-out" style="--ci:4"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><details class="fold fold--text" open=""><summary>Case detail<span class="plus" aria-hidden="true"></span></summary><div class="lead__more"><p class="case__sit">ECC-on-HANA landscape processing 500K+ orders daily.</p><p class="case__detail">5M+ archived documents migrated off legacy OpenText infrastructure with zero data loss. Data Aging and a multi-temperature data strategy for cold data; DART (Data Retention Tool) configured for IRS audit readiness.</p></div></details></article><div class="ledger"><details class="led reveal"><summary><span class="led__met">2.5<span class="met__u met__u--suf"> TB</span></span><span class="led__lbl">archived under a sustained DVM program, 100% compliant with DoD federal retention mandates</span><span class="case__ind">U.S. federal defense logistics program</span><span class="plus" aria-hidden="true"></span></summary><div class="led__more"><p class="case__sit">Mission-critical logistics databases, classified and unclassified.</p><p class="case__detail">Immutable 25+ year retention policies implemented through ILM Audit Areas, Policies and Rules. 15+ business-process-owner workshops from requirements gathering through hypercare.</p></div></details><details class="led reveal"><summary><span class="led__met">100<span class="met__u met__u--suf">%</span></span><span class="led__lbl">compliance achieved</span><span class="case__ind">Global automotive OEM, North America</span><span class="plus" aria-hidden="true"></span></summary><div class="led__more"><p class="case__sit">CCPA and GDPR obligations across North American operations on S/4HANA.</p><p class="case__detail">ILM Legal Hold and Blocking &amp; Deletion for automated destruction enforcement. Granular Audit Areas, IRM Rules and the Information Retrieval Framework enabling rapid e-discovery and End-of-Purpose checks.</p></div></details><details class="led reveal"><summary><span class="led__met">100<span class="met__u met__u--suf">%</span></span><span class="led__lbl">data-segregation accuracy inside a 4-month window</span><span class="case__ind">Global technology distributor, legal divestiture</span><span class="plus" aria-hidden="true"></span></summary><div class="led__more"><p class="case__sit">Court- and contract-deadline-driven carve-out separating two organizations’ data.</p><p class="case__detail">30+ archiving objects deployed via ADK across both entities, with custom Archive Information Structures preserving 7+ years of business read-access after separation.</p></div></details><details class="led reveal"><summary><span class="led__met">Validated</span><span class="led__lbl">decommissioning into a secure ILM Retention Warehouse</span><span class="case__ind">Global pharmaceutical manufacturer</span><span class="plus" aria-hidden="true"></span></summary><div class="led__more"><p class="case__sit">Legacy SAP retirement under FDA/GxP validation.</p><p class="case__detail">Fully documented validation protocol and test cases. Retention enforcement automated through Audit Areas, Policies and Rules mapped to healthcare regulatory requirements.</p></div></details><details class="led reveal"><summary><span class="led__met"><span class="met__u met__u--pre">~</span>15<span class="met__u met__u--suf">%</span></span><span class="led__lbl">reduction in month-end close processing time</span><span class="case__ind">Global building products manufacturer</span><span class="plus" aria-hidden="true"></span></summary><div class="led__more"><p class="case__sit">High-growth Controlling tables degrading period-end performance.</p><p class="case__detail">15+ functional and technical archiving objects across MM, SD, FI and IDOC delivered in 6 months, with automated reconciliation of deletion logs against database tables at 99.9% verified integrity.</p></div></details></div><!--/b--></div>
+  </div>
+</section>
+<!-- ==== SECTION: CASE RESULTS — END ==== -->
+
 <!-- ==== SECTION: GOVERNED DATA JOURNEY — START ==== -->
-<!-- Unnumbered on purpose: a feature band between the credibility strip and
-     the numbered argument (01-09), so no downstream numeral changes.
-     Chapters, transcript and every media path come from CONFIG.journey.
+<!-- Chapters, transcript and every media path come from CONFIG.journey.
      Nothing here requests media: JS assigns sources within 200px of view. -->
 <section class="section section--elev field field--warm seam journey" id="journey" aria-labelledby="journeyH">
   <div class="wrap">
@@ -1526,6 +1656,7 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
       <div class="journey__intro reveal">
         <div class="shead__lead">
           <span class="strata-mark" aria-hidden="true"></span>
+          <span class="shead__num" aria-hidden="true">02</span>
           <span class="shead__eyebrow">The governed data journey &middot; <span class="nobr">60 sec</span></span>
         </div>
         <h2 class="shead__h" id="journeyH">From live table to defensible destruction.</h2>
@@ -1533,6 +1664,7 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
 
       <div class="journey__stage">
         <div class="player" id="journeyPlayer">
+          <div class="player__screen">
           <video class="player__video" id="journeyVideo" playsinline preload="none" tabindex="-1"
                  aria-label="The Governed Data Journey: a 60-second walkthrough of the SAP ILM lifecycle"></video>
           <picture class="player__poster" id="journeyPoster" aria-hidden="true">
@@ -1540,13 +1672,14 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
             <source type="image/webp" data-poster="webp">
             <img alt="" width="1080" height="1350" loading="lazy" decoding="async">
           </picture>
+          </div>
+          <div class="player__bar">
           <button class="player__play" id="journeyPlay" type="button">
             <svg class="play-glyph" viewBox="0 0 10 12" aria-hidden="true" focusable="false"><path d="M0 0 10 6 0 12z"/></svg>
             <span id="journeyPlayLabel">Play</span>
             <span class="player__dur" aria-hidden="true">1:00</span>
             <span class="sr-only"> the 60-second video, with sound</span>
           </button>
-          <div class="player__bar">
             <button class="player__ctl" id="journeyLoopToggle" type="button" hidden>Pause motion</button>
             <button class="player__ctl" id="journeyCc" type="button" aria-pressed="true" aria-label="Captions" hidden>CC</button>
           </div>
@@ -1556,19 +1689,41 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
       </div>
 
       <div class="chapters-wrap">
-        <ol class="chapters" id="journeyChapters" aria-label="Video chapters"></ol>
+        <ol class="chapters" id="journeyChapters" aria-label="Video chapters"><!--b--><li><button class="chapter" type="button" data-i="0"><span class="chapter__n" aria-hidden="true">01</span><span class="chapter__label">Freeze that PO</span><span class="chapter__t"><span class="sr-only">, from </span>0:00</span></button></li><li><button class="chapter" type="button" data-i="1"><span class="chapter__n" aria-hidden="true">02</span><span class="chapter__label">Live system</span><span class="chapter__t"><span class="sr-only">, from </span>0:10</span></button></li><li><button class="chapter" type="button" data-i="2"><span class="chapter__n" aria-hidden="true">03</span><span class="chapter__label">Retention rules</span><span class="chapter__t"><span class="sr-only">, from </span>0:15</span></button></li><li><button class="chapter" type="button" data-i="3"><span class="chapter__n" aria-hidden="true">04</span><span class="chapter__label">ADK archive files</span><span class="chapter__t"><span class="sr-only">, from </span>0:23</span></button></li><li><button class="chapter" type="button" data-i="4"><span class="chapter__n" aria-hidden="true">05</span><span class="chapter__label">ILM-compliant storage</span><span class="chapter__t"><span class="sr-only">, from </span>0:25</span></button></li><li><button class="chapter" type="button" data-i="5"><span class="chapter__n" aria-hidden="true">06</span><span class="chapter__label">Legal holds</span><span class="chapter__t"><span class="sr-only">, from </span>0:37</span></button></li><li><button class="chapter" type="button" data-i="6"><span class="chapter__n" aria-hidden="true">07</span><span class="chapter__label">Defensible destruction</span><span class="chapter__t"><span class="sr-only">, from </span>0:47</span></button></li><li><button class="chapter" type="button" data-i="7"><span class="chapter__n" aria-hidden="true">08</span><span class="chapter__label">The takeaway</span><span class="chapter__t"><span class="sr-only">, from </span>0:59</span></button></li><!--/b--></ol>
         <div class="chapters__track" aria-hidden="true"><i></i></div>
+      </div>
+    </div>
+
+    <!-- Record check. Hidden until the script wires it. Policy: CONFIG.recordCheck. -->
+    <div class="check panel reveal" id="recordCheck" hidden>
+      <div class="check__in">
+        <h3 class="check__h">Can this document be destroyed today?</h3>
+        <p class="check__p">Residence time decides when a record leaves the database. Retention decides when it may be destroyed. A legal hold stops destruction, whatever the clock says.</p>
+        <label class="hold" for="ckHold">
+          <input type="checkbox" id="ckHold">
+          <span class="hold__sw" aria-hidden="true"></span>
+          <span>Legal hold on this document</span>
+        </label>
+      </div>
+      <div class="check__out">
+        <div class="verdict" role="status"><b class="verdict__w" id="ckWord"></b><p class="verdict__t" id="ckText"></p></div>
+        <div class="ctrl">
+          <div class="ctrl__top"><label for="ckAge">Document age</label><output class="ctrl__val" id="ckOut" for="ckAge"></output></div>
+          <div class="zones" id="ckZones" aria-hidden="true"><span>Live</span><span>Archived</span><span>Expired</span></div>
+          <input type="range" id="ckAge" step="1" min="0">
+        </div>
+        <p class="check__note" id="ckNote"></p>
       </div>
     </div>
 
     <div class="journey__foot">
       <div class="journey__cta">
         <p>Map this to your landscape.</p>
-        <a class="btn btn--gold" href="#contact">Book an assessment <span class="btn__arrow" aria-hidden="true">&rarr;</span></a>
+        <a class="btn btn--gold" href="#contact">Schedule a consultation <span class="btn__arrow" aria-hidden="true">&rarr;</span></a>
       </div>
       <details class="transcript">
         <summary>Read the transcript</summary>
-        <div class="transcript__body" id="journeyTranscript"></div>
+        <div class="transcript__body" id="journeyTranscript"><!--b--><p><b>0:00 · Freeze that PO</b>Legal says, freeze that PO. It is already archived. Now what? Follow one document through SAP ILM.</p><p><b>0:10 · Live system</b>Business completion and residence checks determine whether it can be archived.</p><p><b>0:15 · Retention rules</b>Live policies supply retention rules. During archiving, IRM evaluates them and calculates retention dates.</p><p><b>0:23 · ADK archive files</b>The write program creates ADK files.</p><p><b>0:25 · ILM-compliant storage</b>A separate store step transfers them to ILM compliant storage. The delete program removes archived records from the database. Storage and deletion order is configurable.</p><p><b>0:37 · Legal holds</b>A legal case identifies relevant objects. Scheduled propagation applies holds to existing archived data. Held objects remain protected even after expiration.</p><p><b>0:47 · Defensible destruction</b>After minimum retention, eligible data may be destroyed. Maximum retention sets the destruction deadline. Subject to hold. Create the destruction work list. Schedule the run and review the logs.</p><!--/b--></div>
       </details>
     </div>
   </div>
@@ -1581,13 +1736,13 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
     <div class="shead reveal">
       <div class="shead__lead">
         <span class="strata-mark" aria-hidden="true"></span>
-        <span class="shead__num" aria-hidden="true">01</span>
+        <span class="shead__num" aria-hidden="true">03</span>
         <span class="shead__eyebrow">The cost of doing nothing</span>
       </div>
       <h2 class="shead__h" id="costH">Unmanaged SAP data does not stay still. It compounds.</h2>
       <p class="shead__tail">Six mechanisms that turn an unmanaged database into a budget line and an audit finding.</p>
     </div>
-    <div class="mechs" id="costMount"></div>
+    <div class="mechs" id="costMount"><!--b--><article class="mech reveal"><p class="mech__tag">Compounding</p><h3 class="mech__claim">Every year of growth raises the next year’s base.</h3><details class="fold" open=""><summary><span class="sr-only">More about Compounding</span><span class="plus" aria-hidden="true"></span></summary><p class="mech__body">Every uncontrolled year raises the base the next year grows from. On SAP HANA that lands directly on memory sizing and licensing, where the cost of a terabyte is at its highest.</p></details></article><article class="mech reveal"><p class="mech__tag">Blocked</p><h3 class="mech__claim">Oversized datasets break S/4HANA migration windows.</h3><details class="fold" open=""><summary><span class="sr-only">More about Blocked</span><span class="plus" aria-hidden="true"></span></summary><p class="mech__body">Conversion and migration runtimes scale with volume. Data you were never obliged to keep extends the downtime window, and can force a cutover to be rolled back mid-weekend.</p></details></article><article class="mech reveal"><p class="mech__tag">Exposure</p><h3 class="mech__claim">Records held past their retention period stay discoverable.</h3><details class="fold" open=""><summary><span class="sr-only">More about Exposure</span><span class="plus" aria-hidden="true"></span></summary><p class="mech__body">Data retained beyond its legal retention obligation remains subject to audit and e-discovery. Volume you cannot justify keeping is volume you must still produce and defend.</p></details></article><article class="mech reveal"><p class="mech__tag">Liability</p><h3 class="mech__claim">Personal data never destroyed at end of purpose is standing GDPR and CCPA risk.</h3><details class="fold" open=""><summary><span class="sr-only">More about Liability</span><span class="plus" aria-hidden="true"></span></summary><p class="mech__body">EoP (End-of-Purpose) is a positive obligation, not housekeeping. Without enforced blocking and deletion, the system retains personal data indefinitely by default.</p></details></article><article class="mech reveal"><p class="mech__tag">Irreversible</p><h3 class="mech__claim">The harder failure is destroying data that was under legal hold.</h3><details class="fold" open=""><summary><span class="sr-only">More about Irreversible</span><span class="plus" aria-hidden="true"></span></summary><p class="mech__body">Over-retention is a finding. Destroying held records is a sanctionable event no restore corrects, because the destruction was authorized. Hold enforcement must exist before destruction is enabled.</p></details></article><article class="mech reveal"><p class="mech__tag">Overrun</p><h3 class="mech__claim">Backup and recovery windows expand past the maintenance window.</h3><details class="fold" open=""><summary><span class="sr-only">More about Overrun</span><span class="plus" aria-hidden="true"></span></summary><p class="mech__body">Backup duration, restore time and recovery point objectives all track database size. Growth quietly erodes a recovery commitment that was signed off years earlier.</p></details></article><!--/b--></div>
   </div>
 </section>
 <!-- ==== SECTION: THE COST OF DOING NOTHING — END ==== -->
@@ -1598,13 +1753,13 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
     <div class="shead reveal">
       <div class="shead__lead">
         <span class="strata-mark" aria-hidden="true"></span>
-        <span class="shead__num" aria-hidden="true">02</span>
+        <span class="shead__num" aria-hidden="true">04</span>
         <span class="shead__eyebrow">Services</span>
       </div>
       <h2 class="shead__h" id="svcH">Four engagements, one discipline.</h2>
       <p class="shead__tail">Scoped independently or run end to end, from first growth analysis through a sustained operating model.</p>
     </div>
-    <div class="svcs" id="servicesMount"></div>
+    <div class="svcs" id="servicesMount"><!--b--><article class="svc reveal"><h3 class="svc__title">Data Volume Assessment</h3><p class="svc__outcome">You leave with a defensible number: <span>how much is archivable, from where, and in what order</span>.</p><details class="fold" open=""><summary><span class="sr-only">More about Data Volume Assessment</span><span class="plus" aria-hidden="true"></span></summary><p class="svc__body">Database growth analysis via DB02 (Tables and Indexes Monitor) and TAANA (Table Analysis), table-level growth profiling, archiving potential quantified object by object, and a prioritized roadmap with projected footprint reduction.</p></details></article><article class="svc reveal"><h3 class="svc__title">Data Archiving Implementation</h3><p class="svc__outcome">A smaller live database, with <span>archived data still readable by the business</span>.</p><details class="fold" open=""><summary><span class="sr-only">More about Data Archiving Implementation</span><span class="plus" aria-hidden="true"></span></summary><p class="svc__body">Archiving object configuration and deployment across FI/CO, MM, SD, HR/Payroll and IDOC using ADK (Archive Development Kit) through SARA (Archive Administration) and SARI (Archive Information System). Residence time design, AIS (Archive Information Structure) design for business read-access, write and delete job scheduling, reconciliation and integrity validation.</p></details></article><article class="svc reveal"><h3 class="svc__title">SAP ILM &amp; Retention Management</h3><p class="svc__outcome">Retention stops being a policy document and becomes <span>configuration the system enforces</span>.</p><details class="fold" open=""><summary><span class="sr-only">More about SAP ILM &amp; Retention Management</span><span class="plus" aria-hidden="true"></span></summary><p class="svc__body">Audit Areas, Policies and Rules under IRM (Information Retention Manager), Legal Hold, Blocking &amp; Deletion, End-of-Purpose checks, and IRF (Information Retrieval Framework). Translating GDPR, CCPA, IRS, FDA/GxP and DoD retention mandates into enforceable system configuration.</p></details></article><article class="svc reveal"><h3 class="svc__title">Decommissioning &amp; <span class="nobr">Carve-Out</span></h3><p class="svc__outcome">Legacy data stays <span>legally accessible for 10+ years after the hardware is switched off</span>.</p><details class="fold" open=""><summary><span class="sr-only">More about Decommissioning &amp; <span class="nobr">Carve-Out</span></span><span class="plus" aria-hidden="true"></span></summary><p class="svc__body">Legacy SAP retirement into the ILM Retention Warehouse using the Context Data Extractor. Divestiture and carve-out data segregation with separated archive stores per entity.</p></details></article><!--/b--></div>
   </div>
 </section>
 <!-- ==== SECTION: SERVICES — END ==== -->
@@ -1615,10 +1770,10 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
     <div class="shead reveal">
       <div class="shead__lead">
         <span class="strata-mark" aria-hidden="true"></span>
-        <span class="shead__num" aria-hidden="true">03</span>
+        <span class="shead__num" aria-hidden="true">05</span>
         <span class="shead__eyebrow">Interactive estimate</span>
       </div>
-      <h2 class="shead__h" id="calcH">What does five years of unmanaged growth cost you?</h2>
+      <h2 class="shead__h" id="calcH">What could archiving save you over five years?</h2>
       <p class="shead__tail">Move the inputs to your landscape. Nothing is submitted, nothing is stored, no email required.</p>
     </div>
 
@@ -1687,9 +1842,9 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
             <span class="tile__n">Storage and licensing on the volume never carried</span>
           </div>
           <div class="tile">
-            <span class="tile__k">Removed in year 1</span>
+            <span class="tile__k">Archivable today</span>
             <span class="tile__val" id="resTb"></span>
-            <span class="tile__n">Moved to archive files or cold storage tiers</span>
+            <span class="tile__n">Volume that can move to archive files now</span>
           </div>
         </div>
 
@@ -1704,9 +1859,11 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
           <div class="chart-shell"><canvas id="calcChart" aria-label="Projected database size over five years, with and without active archiving" role="img"></canvas></div>
         </div>
 
+      </div>
+      <div class="calc__tail reveal">
         <p class="calc__note">Directional estimate based on your inputs. Actual archiving potential depends on document type distribution, residence time requirements, and retention obligations. That&rsquo;s what an assessment determines.</p>
         <div class="calc__foot">
-          <a class="link-gold" href="#contact">Validate these numbers against your system <span class="btn__arrow" aria-hidden="true">&rarr;</span></a>
+          <a class="link-gold" href="#contact" id="calcToForm">Validate these numbers against your system <span class="btn__arrow" aria-hidden="true">&rarr;</span></a>
         </div>
       </div>
     </div>
@@ -1720,34 +1877,16 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
     <div class="shead reveal">
       <div class="shead__lead">
         <span class="strata-mark" aria-hidden="true"></span>
-        <span class="shead__num" aria-hidden="true">04</span>
+        <span class="shead__num" aria-hidden="true">06</span>
         <span class="shead__eyebrow">Approach</span>
       </div>
       <h2 class="shead__h" id="apprH">Four phases. Every one ends in a deliverable you keep.</h2>
       <p class="shead__tail">The technical configuration is rarely the constraint. Sign-off, validation and change control set the pace.</p>
     </div>
-    <div class="ptrack" id="phaseTrack" aria-hidden="true"><span>Phase <b id="ptrackN">1</b> of <span id="ptrackT">4</span></span><span class="ptrack__bar"><i></i></span></div>
-    <div class="phases" id="approachMount"></div>
+    <div class="phases" id="approachMount"><!--b--><article class="phase reveal"><p class="phase__num">01</p><h3 class="phase__title">Assess</h3><details class="fold" open=""><summary><span class="sr-only">More about Assess</span><span class="plus" aria-hidden="true"></span></summary><p class="phase__body">DB02 and TAANA growth analysis, document type profiling, and retention requirement gathering with Legal, Tax and Compliance.</p></details><p class="phase__deliv"><b>Deliverable:</b> Quantified archiving potential by object, with a prioritized sequence.</p></article><article class="phase reveal"><p class="phase__num">02</p><h3 class="phase__title">Design</h3><details class="fold" open=""><summary><span class="sr-only">More about Design</span><span class="plus" aria-hidden="true"></span></summary><p class="phase__body">Residence times, archiving object selection, Archive Information Structures for business read-access, and ILM policies and audit areas where retention enforcement is in scope.</p></details><p class="phase__deliv"><b>Deliverable:</b> A design document with a rollback path and a test plan per object.</p></article><article class="phase reveal"><p class="phase__num">03</p><h3 class="phase__title">Pilot</h3><details class="fold" open=""><summary><span class="sr-only">More about Pilot</span><span class="plus" aria-hidden="true"></span></summary><p class="phase__body">Configuration in a non-production system, write and delete execution on a bounded dataset, reconciliation of deletion logs against database tables, and business validation of archived-data read-access.</p></details><p class="phase__deliv"><b>Deliverable:</b> A verified archiving ratio and a signed-off test record.</p></article><article class="phase reveal"><p class="phase__num">04</p><h3 class="phase__title">Scale &amp; Sustain</h3><details class="fold" open=""><summary><span class="sr-only">More about Scale &amp; Sustain</span><span class="plus" aria-hidden="true"></span></summary><p class="phase__body">Production rollout, job scheduling and monitoring, error handling and restart procedures, and ongoing growth reporting.</p></details><p class="phase__deliv"><b>Deliverable:</b> A repeatable operating model your team runs without me.</p></article><!--/b--></div>
   </div>
 </section>
 <!-- ==== SECTION: APPROACH — END ==== -->
-
-<!-- ==== SECTION: CASE RESULTS — START ==== -->
-<section class="section field field--warm seam" id="results" aria-labelledby="resH">
-  <div class="wrap">
-    <div class="shead reveal">
-      <div class="shead__lead">
-        <span class="strata-mark" aria-hidden="true"></span>
-        <span class="shead__num" aria-hidden="true">05</span>
-        <span class="shead__eyebrow">Case results</span>
-      </div>
-      <h2 class="shead__h" id="resH">Delivered outcomes, anonymized.</h2>
-      <p class="shead__tail">Clients are not named. Descriptors indicate scale and regulatory context only.</p>
-    </div>
-    <div class="cases" id="casesMount"></div>
-  </div>
-</section>
-<!-- ==== SECTION: CASE RESULTS — END ==== -->
 
 <!-- ==== SECTION: FEDERAL CAPABILITY — START ==== -->
 <section class="section federal" id="federal" aria-labelledby="fedH">
@@ -1755,7 +1894,7 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
     <div class="shead reveal">
       <div class="shead__lead">
         <span class="strata-mark" aria-hidden="true"></span>
-        <span class="shead__num" aria-hidden="true">06</span>
+        <span class="shead__num" aria-hidden="true">07</span>
         <span class="shead__eyebrow">Federal capability</span>
       </div>
       <h2 class="shead__h" id="fedH">Cleared, trained, and experienced in federal retention.</h2>
@@ -1763,7 +1902,7 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
     </div>
     <div class="federal__grid">
       <div class="reveal">
-        <ul class="caps" id="fedMount"></ul>
+        <ul class="caps" id="fedMount"><!--b--><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Active U.S. Government security clearance</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>DoD federal records retention mandates</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Classified and unclassified environment experience</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Immutable long-horizon retention policy design (25+ years)</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>DISA PII and DISA Cyber Security trained</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Direct experience with federal business process owners and compliance stakeholders</span></li><!--/b--></ul>
       </div>
       <div class="reveal">
         <!-- Figure restated from CONFIG.caseResults (federal defense program):
@@ -1784,19 +1923,15 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
     <div class="shead reveal">
       <div class="shead__lead">
         <span class="strata-mark" aria-hidden="true"></span>
-        <span class="shead__num" aria-hidden="true">07</span>
+        <span class="shead__num" aria-hidden="true">08</span>
         <span class="shead__eyebrow">About</span>
       </div>
       <h2 class="shead__h" id="aboutH">One discipline, 17+ years.</h2>
-      <p class="shead__tail">A single discipline, held that long, buys pattern recognition you cannot get from a rotation.</p>
     </div>
     <div class="about__grid">
-      <div class="about__body reveal" id="aboutMount"></div>
-      <!-- Headshot slot. Empty by design: the frame ships with the house
-           monogram in it, and supplying CONFIG.images.portrait swaps in a
-           photograph without touching this markup. -->
-      <div class="about__side reveal">
-      <figure class="portrait">
+      <!-- Headshot slot. The frame ships with the house monogram in it;
+           CONFIG.images.portrait swaps in a photograph. -->
+      <figure class="portrait reveal">
         <div class="portrait__frame" id="portraitFrame">
           <svg class="portrait__mark" viewBox="0 0 32 32" role="img" aria-label="Brito Consulting monogram">
             <g fill="currentColor">
@@ -1809,32 +1944,29 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
             <rect x="4" y="22.5" width="14.5" height="4.5" rx="1" fill="var(--c-gold)"></rect>
           </svg>
         </div>
-        <figcaption class="portrait__cap" id="portraitCap"></figcaption>
+        <figcaption class="portrait__cap" id="portraitCap"><!--b--><b>Neehal Brito</b><span>Senior SAP ILM &amp; Data Archiving Architect</span><!--/b--></figcaption>
       </figure>
-      <div class="creds panel" id="credsMount"></div>
-      </div>
+      <div class="about__body reveal" id="aboutMount"><!--b--><p class="about__lead">Neehal Brito is the founder and principal consultant of Brito Consulting Services LLC. For more than 17 years, his practice has covered a single discipline: SAP Information Lifecycle Management and data archiving. That focus has run across Fortune 50 retail operations processing 500,000 orders daily, global manufacturing and automotive landscapes under GDPR and CCPA, pharmaceutical environments under FDA/GxP validation, and a U.S. federal defense program governed by 25-year retention mandates.</p><p class="about__lead">He holds an Active U.S. Government security clearance and is certified in Records and Information Management. He is based in Orlando, Florida, and delivers engagements remotely, nationwide.</p><hr class="about__rule" aria-hidden="true"><details class="fold fold--text" open=""><summary>How I work<span class="plus" aria-hidden="true"></span></summary><p>Most SAP consultants list archiving as one skill among twenty. For me it is the entire practice, and has been for over 17 years. Holding one discipline that long buys a kind of pattern recognition you cannot get from a rotation: I have seen how these projects fail, and it is almost never the configuration.</p><p>The technical stack is the easy half: ADK (Archive Development Kit), SARA and SARI, OpenText Archive Server, SAP ArchiveLink, SAP Content Server, DART (Data Retention Tool), and the ILM policy framework on top of them. I am equally comfortable in the other room, the one where Legal, Tax and Compliance decide how long a record must be kept and who is accountable if it is destroyed early.</p><p>Archiving projects fail at exactly that seam. A technically flawless write job is worthless if the residence time was never agreed, and a perfect retention policy is worthless if the business cannot read an archived invoice. I work both sides deliberately, which is why the deliverable at the end of an engagement is an operating model your team runs, not a dependency on me.</p></details><!--/b--></div>
+      <div class="creds panel reveal" id="credsMount"><!--b--><p class="creds__k">Credentials</p><ul class="creds__list"><li>Records and Information Management certified</li><li>Active U.S. Government security clearance</li><li>DISA PII and DISA Cyber Security trained</li><li>PGDBM and BBM in Finance &amp; Marketing</li></ul><!--/b--></div>
     </div>
-    <!-- The matrix ran four columns inside the 0.85fr right-hand track, which
-         measured 95px per column at 1280. A fifth column would have been 76px.
-         It is full-width now so five columns get room. -->
-    <div class="matrix reveal" id="matrixMount"></div>
+    <div class="matrix-wrap reveal" id="matrixMount"><!--b--><details class="fold fold--text" open=""><summary>Full expertise matrix<span class="plus" aria-hidden="true"></span></summary><div class="matrix"><div class="matrix__col"><h3>SAP ILM</h3><ul><li>Retention Management</li><li>Retention Warehouse</li><li>Legal Hold</li><li>Blocking &amp; Deletion</li><li>End-of-Purpose (EoP)</li><li>Audit Areas</li><li>Policies &amp; Rules (IRM)</li><li>Information Retrieval Framework (IRF)</li></ul></div><div class="matrix__col"><h3>Data Archiving</h3><ul><li>ADK (Archive Development Kit)</li><li>SARA</li><li>SARI</li><li>Archive Information Structures (AIS)</li><li>TAANA</li><li>DB02</li><li>Data Aging</li><li>Multi-temperature data strategy</li></ul></div><div class="matrix__col"><h3>Content &amp; Storage</h3><ul><li>OpenText Archive Server (IXOS)</li><li>SAP ArchiveLink</li><li>SAP Content Server</li><li>PBS ContentLink</li><li>FileNet</li><li>IBM CommonStore</li></ul></div><div class="matrix__col"><h3>Platforms</h3><ul><li>SAP S/4HANA</li><li>SAP ECC 6.0</li><li>SAP R/3 4.6c+</li></ul></div><div class="matrix__col"><h3>Compliance &amp; Tax</h3><ul><li>GDPR</li><li>CCPA</li><li>DoD / federal retention</li><li>IRS audit readiness</li><li>FDA / GxP validation</li><li>DART (Data Retention Tool)</li><li>e-Discovery</li><li>Legal Case Management</li></ul></div></div></details><!--/b--></div>
   </div>
 </section>
 <!-- ==== SECTION: ABOUT — END ==== -->
 
 <!-- ==== SECTION: FAQ — START ==== -->
 <section class="section section--elev field field--warm seam" id="faq" aria-labelledby="faqH">
-  <div class="wrap">
+  <div class="wrap faq-wrap">
     <div class="shead reveal">
       <div class="shead__lead">
         <span class="strata-mark" aria-hidden="true"></span>
-        <span class="shead__num" aria-hidden="true">08</span>
+        <span class="shead__num" aria-hidden="true">09</span>
         <span class="shead__eyebrow">Questions</span>
       </div>
       <h2 class="shead__h" id="faqH">What technical buyers ask first.</h2>
       <p class="shead__tail">The six questions that come up in almost every first conversation.</p>
     </div>
-    <div class="faq reveal" id="faqMount"></div>
+    <div class="faq reveal" id="faqMount"><!--b--><div class="faq__item"><h3><button class="faq__q" type="button" id="faqBtn0" aria-expanded="false" aria-controls="faqPanel0"><span>Will archived data still be accessible to the business?</span><span class="faq__icon" aria-hidden="true"></span></button></h3><div class="faq__a" id="faqPanel0" role="region" aria-labelledby="faqBtn0"><p>Yes. Archived records are written to ADK (Archive Development Kit) files and stay readable through SARI (Archive Information System) via Archive Information Structures, index tables built at archive time so users can retrieve documents by the fields they actually search on. Many standard transactions read archived records directly. Access is designed per object during the design phase: what business users must still see determines which structures get built, not the other way around.</p></div></div><div class="faq__item"><h3><button class="faq__q" type="button" id="faqBtn1" aria-expanded="false" aria-controls="faqPanel1"><span>How is this different from a database backup?</span><span class="faq__icon" aria-hidden="true"></span></button></h3><div class="faq__a" id="faqPanel1" role="region" aria-labelledby="faqBtn1"><p>A backup is a copy taken for recovery. The data stays in the database and keeps consuming memory, license and runtime. Archiving removes records from the database: it writes them to separate, self-describing archive files, verifies the write, then deletes the rows from the source tables. The result is a smaller live database plus a legally readable record of what was removed, kept until its retention period ends. A backup shrinks nothing.</p></div></div><div class="faq__item"><h3><button class="faq__q" type="button" id="faqBtn2" aria-expanded="false" aria-controls="faqPanel2"><span>How long does a first archiving project take?</span><span class="faq__icon" aria-hidden="true"></span></button></h3><div class="faq__a" id="faqPanel2" role="region" aria-labelledby="faqBtn2"><p>For a first wave, typically three to six months from assessment to production, depending on how many archiving objects are in scope and how quickly Legal, Tax and Compliance can confirm retention requirements. The technical configuration is rarely the constraint. Residence time sign-off, business validation of read-access, and change-control windows set the pace. A single high-volume object moves considerably faster when the retention position is already documented.</p></div></div><div class="faq__item"><h3><button class="faq__q" type="button" id="faqBtn3" aria-expanded="false" aria-controls="faqPanel3"><span>Will this survive a tax or regulatory audit?</span><span class="faq__icon" aria-hidden="true"></span></button></h3><div class="faq__a" id="faqPanel3" role="region" aria-labelledby="faqBtn3"><p>That is what the design is for. Archived data is retained, not discarded. Residence time controls when a record leaves the database; retention period controls when it may legally be destroyed. The two are set independently, and conflating them is the most common design error I am called in to correct. For tax specifically, DART (Data Retention Tool) extracts remain available for auditor requests, and SAP ILM records the policy applied at the point of destruction as an audit trail.</p></div></div><div class="faq__item"><h3><button class="faq__q" type="button" id="faqBtn4" aria-expanded="false" aria-controls="faqPanel4"><span>What happens to data under legal hold?</span><span class="faq__icon" aria-hidden="true"></span></button></h3><div class="faq__a" id="faqPanel4" role="region" aria-labelledby="faqBtn4"><p>Legal hold in SAP ILM suspends destruction for the records it covers, overriding the retention rule that would otherwise permit deletion, even after the retention period has expired. Holds are set and released through Legal Case Management and are enforced at the point of destruction, not by convention or manual process. The hard failure mode in this discipline is not keeping too much data; it is destroying data that was under hold. Hold enforcement is designed before any destruction run is enabled.</p></div></div><div class="faq__item"><h3><button class="faq__q" type="button" id="faqBtn5" aria-expanded="false" aria-controls="faqPanel5"><span>Do we need SAP ILM, or is data archiving enough?</span><span class="faq__icon" aria-hidden="true"></span></button></h3><div class="faq__a" id="faqPanel5" role="region" aria-labelledby="faqBtn5"><p>Archiving alone solves volume: it removes data from the database and keeps it readable. It does not enforce when data must be destroyed. If you carry GDPR or CCPA end-of-purpose obligations, statutory retention you must be able to prove, legal hold, or a system you intend to decommission and still answer questions about, you need ILM retention policies, audit areas and destruction capability. Where the driver is purely cost and performance, archiving alone is often the correct scope, and the cheaper one.</p></div></div><!--/b--></div>
   </div>
 </section>
 <!-- ==== SECTION: FAQ — END ==== -->
@@ -1846,26 +1978,13 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
     <div class="shead reveal">
       <div class="shead__lead">
         <span class="strata-mark" aria-hidden="true"></span>
-        <span class="shead__num" aria-hidden="true">09</span>
+        <span class="shead__num" aria-hidden="true">10</span>
         <span class="shead__eyebrow">Contact</span>
       </div>
       <h2 class="shead__h" id="contactH">Schedule a <span class="nobr">30-minute</span> consultation</h2>
       <p class="shead__tail">An initial read on where the volume is and what is realistically archivable. No cost, no obligation.</p>
     </div>
     <div class="contact__grid">
-      <div class="contact__aside reveal">
-        <p>Send a few details about your landscape and I&rsquo;ll come back with an initial read on where the volume is and what&rsquo;s realistically archivable.</p>
-        <p>If it turns out archiving is not your bottleneck, I will tell you that instead of scoping a project around it.</p>
-        <h3 class="next__h">What happens next</h3>
-        <ol class="next">
-          <li><b>You send a few details</b><span>Platform, approximate database size, and what is driving the question.</span></li>
-          <li><b>You get an initial read</b><span>Where the volume sits and what is realistically archivable. No cost, no obligation.</span></li>
-          <li><b>A scope, if one is warranted</b><span>Objects, sequence and deliverables, built on the four-phase approach above.</span></li>
-        </ol>
-        <p class="contact__link"><a class="link-gold" href="https://linkedin.com/in/neehalbrito" target="_blank" rel="noopener noreferrer">LinkedIn</a></p>
-        <p class="contact__link"><a class="link-gold" href="brito-consulting-capability-statement.pdf" download>Download capability statement (PDF)</a></p>
-      </div>
-
       <div class="contact__form reveal">
         <form class="form panel" id="contactForm" action="https://api.web3forms.com/submit" method="POST">
           <!-- WEB3FORMS KEY --> <input type="hidden" name="access_key" id="w3fKey" value="21b46105-f006-4fd7-b8e3-2e6132fd06c4">
@@ -1905,6 +2024,7 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
             <div>
               <label class="lbl" for="fSystem">System</label>
               <select id="fSystem" name="system">
+                <option>Not sure</option>
                 <option>SAP ECC</option>
                 <option>SAP S/4HANA</option>
                 <option>SAP ECC on HANA</option>
@@ -1922,7 +2042,7 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
           </div>
 
           <div class="form__actions">
-            <button class="btn btn--gold btn--block" type="submit" id="submitBtn">Schedule a 30-minute consultation</button>
+            <button class="btn btn--gold btn--block" type="submit" id="submitBtn">Request a 30-minute consultation</button>
             <p class="form__legal">Your details are used to respond to this inquiry only. No newsletter, no list, no third-party sharing.</p>
           </div>
           <div class="form__msg form__msg--err" id="formErr" role="alert" hidden></div>
@@ -1933,8 +2053,20 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
             <circle cx="12" cy="12" r="9" pathLength="1"></circle><path d="M8 12.5l2.5 2.5L16 9.5" stroke-linecap="round" stroke-linejoin="round" pathLength="1"></path>
           </svg>
           <h3>Message received.</h3>
-          <p>Thank you. Your inquiry comes straight to me, and I read every one personally. If your timeline is tight, say so in a follow-up and I will prioritize it.</p>
+          <p>Thank you. Your inquiry comes straight to me, and I read every one personally. I will reply to your work email to set a time for the call.</p>
         </div>
+      </div>
+
+      <div class="contact__aside reveal">
+        <p>If it turns out archiving is not your bottleneck, I will tell you that instead of scoping a project around it.</p>
+        <h3 class="next__h">What happens next</h3>
+        <ol class="next">
+          <li><b>You send a few details</b><span>Platform, approximate database size, and what is driving the question. I reply by email to set a time.</span></li>
+          <li><b>We talk for 30 minutes</b><span>You get an initial read on where the volume sits and what is realistically archivable. No cost, no obligation.</span></li>
+          <li><b>A scope, if one is warranted</b><span>Objects, sequence and deliverables, built on the four-phase approach above.</span></li>
+        </ol>
+        <p class="contact__link"><a class="link-gold" href="https://linkedin.com/in/neehalbrito" target="_blank" rel="noopener noreferrer">LinkedIn</a></p>
+        <p class="contact__link"><a class="link-gold" href="brito-consulting-capability-statement.pdf" download>Download capability statement (PDF)</a></p>
       </div>
     </div>
   </div>
@@ -1996,12 +2128,12 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
           <h3>Contact</h3>
           <ul>
             <li><a href="#contact">Schedule a consultation</a></li>
-            <li><a id="liLink" href="#" rel="noopener noreferrer" target="_blank">LinkedIn</a></li>
+            <li><a id="liLink" href="https://linkedin.com/in/neehalbrito" rel="noopener noreferrer" target="_blank">LinkedIn</a></li>
           </ul>
         </div>
       </div>
       <div class="footer__bottom">
-        <p>&copy; <span id="year"></span> Brito Consulting Services LLC. Est. 2013. All rights reserved.</p>
+        <p>&copy; <span id="year">2026</span> Brito Consulting Services LLC. Est. 2013. All rights reserved.</p>
         <p>SAP, S/4HANA, and SAP HANA are trademarks of SAP SE. Brito Consulting Services LLC is an independent consultancy and is not affiliated with or endorsed by SAP SE.</p>
       </div>
     </div>
@@ -2017,6 +2149,9 @@ html:not(.motion-on) .phase::before{border-color:var(--c-gold)}
    EDIT ZONE — CONFIG
    Change business content here. Nothing below this block needs
    editing for routine content updates.
+   The section containers in <body> carry a static copy of this text for
+   crawlers and visitors without JavaScript. The script replaces it on
+   load. Re-bake that copy after an edit (see README, Static copy).
    ============================================================ */
 const CONFIG = {
 
@@ -2069,23 +2204,13 @@ const CONFIG = {
   /* --- Hero --- */
   heroSub: '17+ years in one discipline: SAP ILM (Information Lifecycle Management), data archiving, and DVM (Data Volume Management). HANA footprints reduced, hardware spend deferred, and audits passed across Fortune 500 commercial and federal defense landscapes.',
 
-  /* --- Hero spec list. Puts credibility above the fold.
-         RULE: every value here must restate a fact already asserted
-         elsewhere in CONFIG. Never introduce a new claim here. --- */
-  heroSpec: [
-    { k: 'Discipline', v: 'SAP ILM · Archiving · DVM' },
-    { k: 'Experience', v: '17+ years, one practice' },
-    { k: 'Delivery',   v: 'Independent · Remote nationwide' },
-    { k: 'Clearance',  v: 'Active U.S. Government security clearance' }
-  ],
-
-  /* --- Credibility bar. animate:false renders the text as-is. --- */
+  /* --- Credibility bar. display renders a word as-is. --- */
   stats: [
     { value: 17,  decimals: 0, suffix: '+',   label: 'Years in SAP ILM &amp; archiving' },
     { value: 100, decimals: 0, suffix: '%',   label: 'Audit pass rate' },
     { value: 1,   decimals: 0, prefix: '$', suffix: 'M+', label: 'Hardware spend deferred' },
     { value: 2.5, decimals: 1, suffix: ' TB', label: 'Archived on a single federal program' },
-    { display: 'Active', animate: false,      label: 'U.S. Government security clearance' }
+    { display: 'Active', label: 'U.S. Government security clearance' }
   ],
 
   industries: [
@@ -2096,7 +2221,7 @@ const CONFIG = {
   /* --- Cost of doing nothing. Qualitative only: never add a
          statistic here that is not a delivered engagement outcome. --- */
   costOfInaction: [
-    { fig: 'Compounding', claim: 'Database growth is not linear. It compounds.',
+    { fig: 'Compounding', claim: 'Every year of growth raises the next year&rsquo;s base.',
       body: 'Every uncontrolled year raises the base the next year grows from. On SAP HANA that lands directly on memory sizing and licensing, where the cost of a terabyte is at its highest.' },
     { fig: 'Blocked', claim: 'Oversized datasets break S/4HANA migration windows.',
       body: 'Conversion and migration runtimes scale with volume. Data you were never obliged to keep extends the downtime window, and can force a cutover to be rolled back mid-weekend.' },
@@ -2111,16 +2236,16 @@ const CONFIG = {
   ],
 
   services: [
-    { num: '01', title: 'Data Volume Assessment',
-      body: 'Database growth analysis via DB02 (Database Performance Monitor) and TAANA (Table Analysis), table-level growth profiling, archiving potential quantified object by object, and a prioritized roadmap with projected footprint reduction.',
+    { title: 'Data Volume Assessment',
+      body: 'Database growth analysis via DB02 (Tables and Indexes Monitor) and TAANA (Table Analysis), table-level growth profiling, archiving potential quantified object by object, and a prioritized roadmap with projected footprint reduction.',
       outcome: 'You leave with a defensible number: <span>how much is archivable, from where, and in what order</span>.' },
-    { num: '02', title: 'Data Archiving Implementation',
+    { title: 'Data Archiving Implementation',
       body: 'Archiving object configuration and deployment across FI/CO, MM, SD, HR/Payroll and IDOC using ADK (Archive Development Kit) through SARA (Archive Administration) and SARI (Archive Information System). Residence time design, AIS (Archive Information Structure) design for business read-access, write and delete job scheduling, reconciliation and integrity validation.',
       outcome: 'A smaller live database, with <span>archived data still readable by the business</span>.' },
-    { num: '03', title: 'SAP ILM &amp; Retention Management',
+    { title: 'SAP ILM &amp; Retention Management',
       body: 'Audit Areas, Policies and Rules under IRM (Information Retention Manager), Legal Hold, Blocking &amp; Deletion, End-of-Purpose checks, and IRF (Information Retrieval Framework). Translating GDPR, CCPA, IRS, FDA/GxP and DoD retention mandates into enforceable system configuration.',
       outcome: 'Retention stops being a policy document and becomes <span>configuration the system enforces</span>.' },
-    { num: '04', title: 'Decommissioning &amp; Carve-Out',
+    { title: 'Decommissioning &amp; <span class="nobr">Carve-Out</span>',
       body: 'Legacy SAP retirement into the ILM Retention Warehouse using the Context Data Extractor. Divestiture and carve-out data segregation with separated archive stores per entity.',
       outcome: 'Legacy data stays <span>legally accessible for 10+ years after the hardware is switched off</span>.' }
   ],
@@ -2141,7 +2266,10 @@ const CONFIG = {
   ],
 
   /* --- Case results. Anonymized descriptors ONLY.
-         Never a client, employer, agency or program name. --- */
+         Never a client, employer, agency or program name.
+         The first entry is the featured case; the rest render as the ledger.
+         The featured metric must be a percentage reduction: it drives the
+         strata drawing (20 bars, that share of them removed). --- */
   caseResults: [
     { industry: 'Fortune 50 home improvement retailer',
       situation: 'ECC-on-HANA landscape processing 500K+ orders daily.',
@@ -2218,7 +2346,7 @@ const CONFIG = {
     { q: 'Will archived data still be accessible to the business?',
       a: 'Yes. Archived records are written to ADK (Archive Development Kit) files and stay readable through SARI (Archive Information System) via Archive Information Structures, index tables built at archive time so users can retrieve documents by the fields they actually search on. Many standard transactions read archived records directly. Access is designed per object during the design phase: what business users must still see determines which structures get built, not the other way around.' },
     { q: 'How is this different from a database backup?',
-      a: 'A backup is a copy taken for recovery. The data stays in the database and keeps consuming memory, license and runtime. Archiving removes records from the database: it writes them to separate, self-describing archive files, verifies the write, then deletes the rows from the source tables. The result is a smaller live database plus a permanent, legally readable record of what was removed. A backup shrinks nothing.' },
+      a: 'A backup is a copy taken for recovery. The data stays in the database and keeps consuming memory, license and runtime. Archiving removes records from the database: it writes them to separate, self-describing archive files, verifies the write, then deletes the rows from the source tables. The result is a smaller live database plus a legally readable record of what was removed, kept until its retention period ends. A backup shrinks nothing.' },
     { q: 'How long does a first archiving project take?',
       a: 'For a first wave, typically three to six months from assessment to production, depending on how many archiving objects are in scope and how quickly Legal, Tax and Compliance can confirm retention requirements. The technical configuration is rarely the constraint. Residence time sign-off, business validation of read-access, and change-control windows set the pace. A single high-volume object moves considerably faster when the retention position is already documented.' },
     { q: 'Will this survive a tax or regulatory audit?',
@@ -2268,6 +2396,9 @@ const CONFIG = {
     ]
   },
 
+  /* --- Record check: an example policy, in years. residence < retention < max --- */
+  recordCheck: { residence: 2, retention: 8, max: 12, age: 9, hold: true },
+
   /* --- Calculator: bounds, defaults, horizon --- */
   calculator: {
     years: 5,
@@ -2277,7 +2408,7 @@ const CONFIG = {
     cost:    { min: 1000, max: 10000, step: 500, def: 4000 },   /* USD per TB per year */
     platforms: [
       { label: 'SAP ECC', note: 'On classic SAP ECC the return shows up as disk, backup runtime and transaction performance. Cost per terabyte is usually your lowest input. Set it accordingly.' },
-      { label: 'SAP S/4HANA', note: 'On SAP S/4HANA the archived volume is memory-resident data you stop paying for, so cost per terabyte is typically your highest input. Data Aging can complement archiving for warm data.' },
+      { label: 'SAP S/4HANA', note: 'On SAP S/4HANA the archived volume is memory-resident data you stop paying for, so cost per terabyte is typically your highest input. The platform does not change the figures: set the cost per terabyte to your own rate.' },
       { label: 'SAP ECC on HANA', note: 'On SAP ECC running on HANA the same in-memory economics apply as S/4HANA, with one addition: archiving before conversion directly shortens the S/4HANA migration downtime window.' }
     ]
   }
@@ -2355,6 +2486,8 @@ const CONFIG = {
 
   var nfInt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
   var nfUSD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  /* Results under 1 TB keep two decimals, so small landscapes do not round to the same figure */
+  function tbFine(n) { return n < 1 ? n.toFixed(2) + ' TB' : tb(n); }
   function tb(n) { return (Math.round(n * 10) / 10).toFixed(1) + ' TB'; }
   function clock(s) { var m = Math.floor(s / 60), r = Math.floor(s % 60); return m + ':' + (r < 10 ? '0' : '') + r; }
 
@@ -2367,7 +2500,6 @@ const CONFIG = {
   }
   var T_MED = msVar('--t-med', 280);
   var T_SLOW = msVar('--t-slow', 820);
-  var T_COUNT = msVar('--t-count', 1600);
   var STAGGER = msVar('--stagger', 110);
 
   function mount(id, html) { var el = document.getElementById(id); if (el) el.innerHTML = html; }
@@ -2377,6 +2509,21 @@ const CONFIG = {
   function esc(s) {
     return String(s).replace(/&(?![a-zA-Z#][a-zA-Z0-9]*;)/g, '&amp;')
       .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  /* Supporting copy: always open from 768 up (the summary is not displayed),
+     a disclosure on phones. initFolds() keeps the two in step. */
+  function fold(topic, html) {
+    return '<details class="fold" open><summary><span class="sr-only">More about ' + topic + '</span><span class="plus" aria-hidden="true"></span></summary>' + html + '</details>';
+  }
+  function textFold(label, html) {
+    return '<details class="fold fold--text" open><summary>' + label + '<span class="plus" aria-hidden="true"></span></summary>' + html + '</details>';
+  }
+  function initFolds() {
+    var wide = window.matchMedia('(min-width: 768px)');
+    function sync() { Array.prototype.forEach.call(document.querySelectorAll('.fold'), function (d) { d.open = wide.matches; }); }
+    sync();
+    wide.addEventListener('change', sync);
   }
 
   /* Reveal a .photo-layer only when CONFIG supplies a source. */
@@ -2394,29 +2541,14 @@ const CONFIG = {
 
     $('#heroSub').textContent = C.heroSub;
 
-    mount('heroSpecMount', C.heroSpec.map(function (s) {
-      return '<div class="spec__row"><dt class="spec__k">' + s.k + '</dt>'
-        + '<dd class="spec__v">' + s.v + '</dd></div>';
-    }).join(''));
-
-    mount('statsMount', C.stats.map(function (s, i) {
-      var initial = (s.animate === false || reduceMotion)
-        ? (s.display || ((s.prefix || '') + s.value.toFixed(s.decimals || 0) + (s.suffix || '')))
-        : (s.display || ((s.prefix || '') + '0' + (s.suffix || '')));
-      /* The animated numeral is hidden from assistive tech; the final value is
-         always present as text, so a screen reader never hears "0+". */
-      var finalTxt = s.display || ((s.prefix || '') + s.value.toFixed(s.decimals || 0) + (s.suffix || ''));
-      /* Figure and units are separate spans so the unit can be set smaller;
-         the count-up writes only the number. textContent is unchanged. */
-      var numTxt = s.display ? s.display : ((s.animate === false || reduceMotion) ? s.value.toFixed(s.decimals || 0) : (0).toFixed(s.decimals || 0));
-      var valHtml = s.display
-        ? '<span class="stat__n stat__word" data-stat="' + i + '">' + numTxt + '</span>'
+    /* Figures print at their real value from the first frame. A number that
+       counts up spends its first second telling the reader something false. */
+    mount('statsMount', C.stats.map(function (s) {
+      var fig = s.display ? '<span class="stat__word">' + s.display + '</span>'
         : (s.prefix ? '<span class="stat__u stat__u--pre">' + s.prefix + '</span>' : '')
-          + '<span class="stat__n" data-stat="' + i + '">' + numTxt + '</span>'
+          + s.value.toFixed(s.decimals || 0)
           + (s.suffix ? '<span class="stat__u stat__u--suf">' + s.suffix + '</span>' : '');
-      return '<li class="stat reveal">'
-        + '<span class="stat__val" aria-hidden="true">' + valHtml + '</span>'
-        + '<span class="sr-only">' + finalTxt + ' </span>'
+      return '<li class="stat reveal"><span class="stat__val">' + fig + '</span> '
         + '<span class="stat__label">' + s.label + '</span></li>';
     }).join(''));
 
@@ -2426,65 +2558,48 @@ const CONFIG = {
       return '<article class="mech reveal">'
         + '<p class="mech__tag">' + c.fig + '</p>'
         + '<h3 class="mech__claim">' + c.claim + '</h3>'
-        + '<p class="mech__body">' + c.body + '</p></article>';
+        + fold(c.fig, '<p class="mech__body">' + c.body + '</p>') + '</article>';
     }).join(''));
 
-    /* Service icons: decorative, drawn inline, in service order. */
-    var SVC_ICONS = [
-      '<path pathLength="1" d="M5 20V12M10 20V8M15 20V11M20 20V5"/><path pathLength="1" class="ac" d="M3 20h19"/>',
-      '<rect pathLength="1" x="3" y="4" width="18" height="5" rx="1"/><path pathLength="1" d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path pathLength="1" class="ac" d="M10 13h4"/>',
-      '<path pathLength="1" d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path pathLength="1" class="ac" d="M12 8v4l2.5 1.5"/>',
-      '<path pathLength="1" d="M12 3v7"/><path pathLength="1" d="M6.6 6.6a7.5 7.5 0 1 0 10.8 0"/><path pathLength="1" class="ac" d="M5 21h14"/>'
-    ];
-    mount('servicesMount', C.services.map(function (s, si) {
-      return '<article class="svc panel panel--lift panel--accent lit reveal">'
-        + '<span class="svc__icon" aria-hidden="true"><svg viewBox="0 0 24 24">' + (SVC_ICONS[si] || '') + '</svg></span>'
-        + '<span class="svc__num" aria-hidden="true">' + s.num + '</span>'
-        + '<h3 class="svc__title">' + s.title + '</h3>'
-        + '<p class="svc__body">' + s.body + '</p>'
-        + '<p class="svc__outcome">' + s.outcome + '</p></article>';
+    mount('servicesMount', C.services.map(function (s) {
+      return '<article class="svc reveal"><h3 class="svc__title">' + s.title + '</h3>'
+        + '<p class="svc__outcome">' + s.outcome + '</p>'
+        + fold(s.title, '<p class="svc__body">' + s.body + '</p>') + '</article>';
     }).join(''));
 
     mount('approachMount', C.approach.map(function (p) {
       return '<article class="phase reveal">'
         + '<p class="phase__num">' + p.num + '</p>'
         + '<h3 class="phase__title">' + p.title + '</h3>'
-        + '<p class="phase__body">' + p.body + '</p>'
+        + fold(p.title, '<p class="phase__body">' + p.body + '</p>')
         + '<p class="phase__deliv"><b>Deliverable:</b> ' + p.deliverable + '</p></article>';
     }).join(''));
 
-    mount('casesMount', C.caseResults.map(function (c, ci) {
-      /* Pick the cut from what the value IS, not from how long it prints. A
-         number, percentage or measurement takes the numeric cut however many
-         characters it needs: optional approximation or comparison sign, optional
-         currency symbol, the number itself (decimals, thousands groups, a ratio
-         such as 24/7), and an optional unit, meaning "%", a multiplication sign,
-         or a short abbreviation like TB. Anything else is a genuine word such as
-         "Validated" and takes the word cut, which wraps instead of overflowing
-         the column. Measured: at --fs-metric "2.5 TB" sits within a few percent
-         of the width of "~25%", which already ships at that size, while
-         "Validated" is half as wide again, which is what the word cut exists for.
-         A numeric metric far longer than these (say "1,250.5 TB") would still
-         outgrow the column. That is a content decision, not one to make back here
-         by counting characters. */
-      var metric = String(c.metric).replace(/\u00a0/g, ' ').trim();
-      var isWord = !/^[~≈<>+-]?\s*[$€£]?\d+(?:[.,]\d+)*(?:\/\d+)?\s*(?:%|×|[A-Za-z]{1,2})?$/.test(metric);
-      var pm = isWord ? null : parseMetric(metric);
-      var pct = pm && /%/.test(pm.suffix) ? Math.min(Math.max(pm.value / 100, 0), 1) : null;
-      var metHtml = isWord || !pm ? c.metric
-        : (pm.prefix ? '<span class="met__u met__u--pre">' + pm.prefix + '</span>' : '')
-          + '<span class="met__n" data-case="' + ci + '">' + (reduceMotion ? pm.value.toFixed(pm.decimals) : (0).toFixed(pm.decimals)) + '</span>'
-          + (pm.suffix ? '<span class="met__u met__u--suf">' + pm.suffix + '</span>' : '');
-      return '<article class="case panel panel--lift panel--accent lit reveal">'
-        + '<h3 class="case__ind">' + c.industry + '</h3>'
-        + '<p class="case__met"><b' + (isWord ? ' class="is-word"' : ' aria-hidden="true"') + '>' + metHtml + '</b>'
-        + (isWord ? '' : '<span class="sr-only">' + c.metric + ' </span>')
-        + (pct === null ? '' : '<span class="meter" aria-hidden="true"><i style="--v:' + pct + '"></i></span>')
-        + '</p>'
-        + '<p class="case__lbl">' + c.metricLabel + '</p>'
-        + '<p class="case__sit">' + c.situation + '</p>'
-        + '<p class="case__detail">' + c.detail + '</p></article>';
-    }).join(''));
+    /* Featured case: its percentage is drawn as strata, 20 bars with that
+       share taken out. The other cases are a ledger of disclosures. */
+    function figure(m) {
+      var p = parseMetric(m);
+      if (!p) return m;
+      return (p.prefix ? '<span class="met__u met__u--pre">' + p.prefix + '</span>' : '') + p.value.toFixed(p.decimals)
+        + (p.suffix ? '<span class="met__u met__u--suf">' + p.suffix + '</span>' : '');
+    }
+    var top = C.caseResults[0], pct = parseMetric(top.metric), bars = '';
+    if (pct && pct.suffix.trim() === '%') for (var b = 0; b < 20; b++) bars += '<i' + (b < Math.round(pct.value / 5) ? ' class="is-out" style="--ci:' + b + '"' : '') + '></i>';
+    mount('casesMount',
+      '<article class="lead panel lit reveal"><div class="lead__fig">'
+      + '<h3 class="case__ind">' + top.industry + '</h3>'
+      + '<p class="lead__met">' + figure(top.metric) + '</p>'
+      + '<p class="lead__lbl">' + top.metricLabel + '</p></div>'
+      + (bars ? '<div class="strata" aria-hidden="true">' + bars + '</div>' : '')
+      + textFold('Case detail', '<div class="lead__more"><p class="case__sit">' + top.situation + '</p><p class="case__detail">' + top.detail + '</p></div>') + '</article>'
+      + '<div class="ledger">' + C.caseResults.slice(1).map(function (c) {
+        return '<details class="led reveal"><summary>'
+          + '<span class="led__met">' + figure(c.metric) + '</span>'
+          + '<span class="led__lbl">' + c.metricLabel + '</span>'
+          + '<span class="case__ind">' + c.industry + '</span>'
+          + '<span class="plus" aria-hidden="true"></span></summary>'
+          + '<div class="led__more"><p class="case__sit">' + c.situation + '</p><p class="case__detail">' + c.detail + '</p></div></details>';
+      }).join('') + '</div>');
 
     mount('fedMount', C.federalCapabilities.map(function (t) {
       return '<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">'
@@ -2496,7 +2611,7 @@ const CONFIG = {
     mount('aboutMount',
       C.about.principalBio.paragraphs.map(function (p) { return '<p class="about__lead">' + p + '</p>'; }).join('')
       + '<hr class="about__rule" aria-hidden="true">'
-      + C.about.paragraphs.map(function (p) { return '<p>' + p + '</p>'; }).join(''));
+      + textFold('How I work', C.about.paragraphs.map(function (p) { return '<p>' + p + '</p>'; }).join('')));
 
     /* Credentials: one CONFIG string, rendered as discrete chips. */
     (function (raw) {
@@ -2509,11 +2624,11 @@ const CONFIG = {
     /* Portrait caption restates CONFIG facts only; it never adds a claim. */
     mount('portraitCap', '<b>' + esc(C.company.principal) + '</b><span>' + esc(C.company.role) + '</span>');
 
-    mount('matrixMount', C.expertiseMatrix.map(function (col) {
+    mount('matrixMount', textFold('Full expertise matrix', '<div class="matrix">' + C.expertiseMatrix.map(function (col) {
       return '<div class="matrix__col"><h3>' + col.title + '</h3><ul>'
         + col.items.map(function (i) { return '<li>' + i + '</li>'; }).join('')
         + '</ul></div>';
-    }).join(''));
+    }).join('') + '</div>'));
 
     mount('faqMount', C.faq.map(function (f, i) {
       return '<div class="faq__item">'
@@ -2545,7 +2660,7 @@ const CONFIG = {
     (function (src) {
       var f = document.getElementById('portraitFrame');
       if (!f || !src) return;
-      f.style.backgroundImage = 'url("' + String(src).replace(/"/g, '%22') + '")';
+      f.innerHTML = '<img src="' + String(src).replace(/"/g, '%22') + '" alt="' + esc(C.company.principal) + '" width="960" height="1200" loading="lazy" decoding="async">';
       f.classList.add('has-photo');
     })((C.images || {}).portrait);
 
@@ -2729,10 +2844,10 @@ const CONFIG = {
       var r = computeCalc(size, growth, arch, cost, K.years);
       lastR = r;
 
-      tweenTo($('#resUnarch'), r.unarchived[K.years], tb, T_MED);
-      tweenTo($('#resArch'),   r.archived[K.years],   tb, T_MED);
+      tweenTo($('#resUnarch'), r.unarchived[K.years], tbFine, T_MED);
+      tweenTo($('#resArch'),   r.archived[K.years],   tbFine, T_MED);
       tweenTo($('#resCost'),   r.costAvoided, function (v) { return nfUSD.format(v); }, T_MED);
-      tweenTo($('#resTb'),     r.tbRemovedYear1, tb, T_MED);
+      tweenTo($('#resTb'),     r.tbRemovedYear1, tbFine, T_MED);
 
       if (chartReady) drawChart(r);
     }
@@ -2830,6 +2945,20 @@ const CONFIG = {
       io.observe(shell);
     }
 
+    /* Carry the estimate into the contact form, on click only, and never over
+       something the visitor has already chosen or typed. */
+    var fSize = $('#fSize'), fSys = $('#fSystem'), fWhy = $('#fDriver'), auto = '';
+    [fSize, fSys].forEach(function (el) { el.addEventListener('change', function () { el.dataset.own = '1'; }); });
+    $('#calcToForm').addEventListener('click', function () {
+      var size = parseFloat($('#inSize').value);
+      if (!fSize.dataset.own) fSize.selectedIndex = size < 1 ? 0 : size <= 5 ? 1 : size <= 15 ? 2 : 3;
+      if (!fSys.dataset.own) fSys.value = K.platforms[parseInt(sel.value, 10)].label;
+      if (fWhy.value.trim() && fWhy.value !== auto) return;
+      auto = 'From the calculator: ' + $('#outSize').textContent + ' today, ' + $('#outGrowth').textContent + ' annual growth, '
+        + $('#outArch').textContent + ' archivable, ' + $('#outCost').textContent + ' per year. Estimated 5-year cost avoided: ' + nfUSD.format(lastR.costAvoided) + '.';
+      fWhy.value = auto;
+    });
+
     $('#calcForm').addEventListener('input', update);
     $('#calcForm').addEventListener('change', update);
     $('#calcForm').addEventListener('submit', function (e) { e.preventDefault(); });
@@ -2837,6 +2966,45 @@ const CONFIG = {
     armChart();
     /* Chart.js is deferred; if it lands after first paint, draw once ready. */
     window.addEventListener('load', function () { if (chartReady && lastR) drawChart(lastR); });
+  }
+
+  /* ---------- RECORD CHECK ----------
+     Three facts decide the answer: age against residence, age against
+     retention, and whether a hold is set. */
+  function recordState(age, hold, P) {
+    if (age < P.residence) return 'live';
+    if (age < P.retention) return 'retained';
+    return hold ? 'held' : 'eligible';
+  }
+  var RECORD_COPY = {
+    live:     ['No.',  'It is still inside its residence time, so it stays in the live SAP database.'],
+    retained: ['No.',  'It has left the database for archive files and stays readable, but its retention period has not expired.'],
+    held:     ['No.',  'Retention has expired, but the legal hold suspends destruction until it is released.'],
+    eligible: ['Yes.', 'Retention has expired and nothing is holding it. The destruction run leaves an audit trail.']
+  };
+  function initRecordCheck() {
+    var box = $('#recordCheck'), age = $('#ckAge'), hold = $('#ckHold'), P = CONFIG.recordCheck;
+    if (!box || !P) return;
+    age.max = P.max; age.value = P.age; hold.checked = P.hold;
+    $('#ckZones').style.gridTemplateColumns = P.residence + 'fr ' + (P.retention - P.residence) + 'fr ' + (P.max - P.retention) + 'fr';
+    $('#ckNote').textContent = 'Simplified example policy: ' + P.residence + ' years residence, ' + P.retention + ' years retention, both counted from the document date. Nothing is submitted.';
+    var last = '';
+    function update() {
+      var y = parseInt(age.value, 10), txt = y + (y === 1 ? ' year' : ' years'), st = recordState(y, hold.checked, P);
+      $('#ckOut').textContent = txt;
+      age.setAttribute('aria-valuetext', txt);
+      age.style.setProperty('--fill', (y / P.max * 100).toFixed(2) + '%');
+      var extra = hold.checked && st !== 'held' ? ' The legal hold would also block destruction once retention expires.' : '';
+      if (st + extra === last) return;   /* announce changes of answer only */
+      last = st + extra;
+      box.setAttribute('data-state', st);
+      $('#ckWord').textContent = RECORD_COPY[st][0];
+      $('#ckText').textContent = RECORD_COPY[st][1] + extra;
+    }
+    age.addEventListener('input', update);
+    hold.addEventListener('change', update);
+    update();
+    box.hidden = false;
   }
 
   /* ---------- NAV: mobile menu ---------- */
@@ -2924,78 +3092,19 @@ const CONFIG = {
     });
   }
 
-  /* ---------- MOTION: reveal + count-up ---------- */
-  /* Number ticker: exponential ease-out (most of the climb in the first
-     third, a long deliberate approach), one shot, then a single settle
-     pulse. The last frame always writes the exact configured value. */
-  function easeOutExpo(t) { return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t); }
-  function countUp(el, spec) {
-    var dur = T_COUNT, start = null;
-    function fmt(v) { return (spec.prefix || '') + v.toFixed(spec.decimals || 0) + (spec.suffix || ''); }
-    function step(ts) {
-      if (start === null) start = ts;
-      var p = Math.min((ts - start) / dur, 1);
-      if (p < 1) {
-        el.textContent = fmt(spec.value * easeOutExpo(p));
-        FRAME(step);
-      } else {
-        el.textContent = fmt(spec.value);
-        unitsOn(el);
-        if (!reduceMotion) {
-          el.classList.add('is-settled');
-          el.addEventListener('animationend', function done() { el.classList.remove('is-settled'); el.removeEventListener('animationend', done); });
-        }
-      }
-    }
-    FRAME(step);
-  }
-
-  /* The unit arrives once its number has landed */
-  function unitsOn(numEl) {
-    var host = numEl && numEl.parentElement;
-    if (!host) return;
-    Array.prototype.forEach.call(host.querySelectorAll('.stat__u--suf,.met__u--suf'), function (u) { u.classList.add('is-on'); });
-  }
-  function finalizeStat(el, animate) {
-    var stat = el.querySelector('[data-stat]');
-    if (!stat || stat.dataset.done) return;
-    stat.dataset.done = '1';
-    var s = CONFIG.stats[parseInt(stat.getAttribute('data-stat'), 10)];
-    if (s.display) { stat.textContent = s.display; return; }
-    if (s.animate === false || !animate || reduceMotion) {
-      stat.textContent = s.value.toFixed(s.decimals || 0);
-      unitsOn(stat);
-    } else {
-      countUp(stat, { value: s.value, decimals: s.decimals || 0 });
-    }
-  }
-
-  /* Numeric case metrics tween from zero like the stat bar; words stay words. */
+  /* ---------- MOTION: reveal ---------- */
+  /* '~25%' -> prefix, value, decimals, suffix. A word such as 'Validated' -> null. */
   function parseMetric(m) {
     var mm = /^([~≈<>+\-]?\s*[$€£]?)([\d,]+(?:\.\d+)?)(\s*(?:%|×|[A-Za-z]{1,3})?)$/.exec(String(m).trim());
     if (!mm) return null;
     return { prefix: mm[1], value: parseFloat(mm[2].replace(/,/g, '')), decimals: (mm[2].split('.')[1] || '').length, suffix: mm[3] || '' };
   }
-  function zeroMetric(m) { var p = parseMetric(m); return p ? p.prefix + (0).toFixed(p.decimals) + p.suffix : m; }
-  function finalizeCase(el, animate) {
-    var met = el.querySelector('[data-case]');
-    if (!met || met.dataset.done) return;
-    met.dataset.done = '1';
-    var c = CONFIG.caseResults[parseInt(met.getAttribute('data-case'), 10)];
-    var p = parseMetric(c.metric);
-    if (!p) return;
-    if (!animate || reduceMotion) { met.textContent = p.value.toFixed(p.decimals); unitsOn(met); return; }
-    countUp(met, { value: p.value, decimals: p.decimals });
-  }
-
   /* Reveal one element. delay = stagger in ms. */
-  function activate(el, delay, animate) {
+  function activate(el, delay) {
     if (el.classList.contains('is-in')) return;
     var sec = el.closest('.section, .footer'); if (sec) sec.classList.add('is-entered');
     if (delay) { setTimeout(function () { el.classList.add('is-in'); }, delay); }
     else { el.classList.add('is-in'); }
-    finalizeStat(el, animate !== false);
-    finalizeCase(el, animate !== false);
   }
 
   /* Safety net: anything already in or above the viewport is shown immediately.
@@ -3004,9 +3113,7 @@ const CONFIG = {
   function revealInView() {
     Array.prototype.forEach.call(document.querySelectorAll('.reveal'), function (el) {
       if (el.classList.contains('is-in')) return;
-      var r = el.getBoundingClientRect();
-      if (r.top < window.innerHeight && r.bottom > 0) { activate(el, 0, true); }
-      else if (r.bottom <= 0) { activate(el, 0, false); }
+      if (el.getBoundingClientRect().top < window.innerHeight) activate(el, 0);
     });
   }
 
@@ -3058,19 +3165,11 @@ const CONFIG = {
   function initPhases() {
     var rail = $('.phases');
     if (!rail || reduceMotion) return;
-    var listening = false, track = $('#phaseTrack'), nEl = $('#ptrackN'), tEl = $('#ptrackT');
+    var listening = false;
     function apply() {
       var r = rail.getBoundingClientRect(), vh = window.innerHeight;
       var p = Math.min(Math.max((vh * 0.85 - r.top) / (r.height + vh * 0.35), 0), 1).toFixed(3);
       rail.style.setProperty('--ap', p);
-      if (track) {
-        track.style.setProperty('--ap', p);
-        /* Phase now being read, from scroll position (goes back down too) */
-        var count = rail.children.length || 1;
-        var n = String(Math.min(count, Math.max(1, Math.ceil(p * count))));
-        if (nEl && nEl.textContent !== n) nEl.textContent = n;
-        if (tEl && tEl.textContent !== String(count)) tEl.textContent = String(count);
-      }
     }
     function listen(on) {
       if (on === listening) return;
@@ -3094,7 +3193,7 @@ const CONFIG = {
     var revealables = document.querySelectorAll('.reveal');
 
     if (reduceMotion || !('IntersectionObserver' in window)) {
-      Array.prototype.forEach.call(revealables, function (el) { el.classList.add('is-in'); finalizeStat(el, false); finalizeCase(el, false); });
+      Array.prototype.forEach.call(revealables, function (el) { el.classList.add('is-in'); });
       applyHash();
       return;
     }
@@ -3103,12 +3202,12 @@ const CONFIG = {
        leaves .reveal content visible, because this class was never added. */
     wrapHeroTitle();
     /* Children that sequence inside their revealed parent */
-    ['.caps', '.matrix', '.faq', '#heroSpecMount', '.next', '.creds__list'].forEach(function (sel) {
+    ['.caps', '.matrix', '.faq', '.next', '.creds__list'].forEach(function (sel) {
       var host = $(sel);
       if (!host) return;
       Array.prototype.forEach.call(host.children, function (c, i) {
         c.style.setProperty('--ci', i);
-        if (sel !== '#heroSpecMount') c.classList.add('stg');
+        c.classList.add('stg');
       });
     });
     document.documentElement.classList.add('motion-on');
@@ -3120,7 +3219,7 @@ const CONFIG = {
         var el = en.target;
         var sibs = el.parentElement ? Array.prototype.slice.call(el.parentElement.children).filter(function (c) { return c.classList.contains('reveal'); }) : [el];
         var idx = Math.max(0, sibs.indexOf(el));
-        activate(el, Math.min(idx, 8) * STAGGER, true);
+        activate(el, Math.min(idx, 8) * STAGGER);
         io.unobserve(el);
       });
     }, { rootMargin: '0px 0px -10% 0px', threshold: 0.12 });
@@ -3424,16 +3523,13 @@ const CONFIG = {
     });
   }
 
-  /* ---------- SERVICES: edge-light ----------
+  /* ---------- FEATURED CASE: edge-light ----------
      Pointer position feeds --mx/--my; CSS paints amber on the BORDER only.
      Mouse only (never touch or pen) and never under reduced motion,
      which is checked live on every move. */
   function initEdgeLight() {
     if (!window.matchMedia || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-    ['servicesMount', 'casesMount'].forEach(function (id) {
-      var host = document.getElementById(id);
-      if (host) edgeLight(host);
-    });
+    edgeLight($('#casesMount'));
   }
   function edgeLight(host) {
     var lit = null, raf = 0, px = 0, py = 0;
@@ -3550,12 +3646,13 @@ const CONFIG = {
   }
 
   /* ---------- STORY ACTS ----------
-     The page argues in four acts. Phones get the current act in the nav
+     The page argues in five acts. Phones get the current act in the nav
      bar; the desktop rail groups its chapters by act. */
   var ACTS = [
+    { name: 'The proof', ids: ['results'] },
     { name: 'The problem', ids: ['journey', 'cost'] },
     { name: 'The approach', ids: ['services', 'calculator', 'approach'] },
-    { name: 'The proof', ids: ['results', 'federal', 'about'] },
+    { name: 'The practice', ids: ['federal', 'about'] },
     { name: 'Next step', ids: ['faq', 'contact'] }
   ];
   function actOf(id) { for (var i = 0; i < ACTS.length; i++) if (ACTS[i].ids.indexOf(id) > -1) return i; return -1; }
@@ -3673,7 +3770,7 @@ const CONFIG = {
     /* Each feature is isolated: one failure cannot stop the others. Because
        html.motion-on is added inside initMotion, a failure before it leaves
        every .reveal visible. */
-    [render, initNav, initFaq, initForm, initCalculator, initMotion, initHero, initPhases, initJourney, initEdgeLight, initScrollSpy, initDock, initHeroPointer, initRail, initActs, initChapterSeq]
+    [render, initFolds, initRecordCheck, initNav, initFaq, initForm, initCalculator, initMotion, initHero, initPhases, initJourney, initEdgeLight, initScrollSpy, initDock, initHeroPointer, initRail, initActs, initChapterSeq]
       .forEach(function (fn) {
         try { fn(); } catch (err) { if (window.console) console.error(err); }
       });
